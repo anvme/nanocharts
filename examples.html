@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>nanocharts — Examples</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.0/dist/style.min.css" rel="stylesheet" crossorigin="anonymous">
+  <link id="hljs-light" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github.min.css" rel="stylesheet" crossorigin="anonymous">
+  <link id="hljs-dark" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github-dark.min.css" rel="stylesheet" crossorigin="anonymous" disabled>
+  <script>
+    // Set theme before first paint to prevent FOUC
+    (function() {
+      var s = localStorage.getItem('theme') || 'auto';
+      var resolved = s === 'auto'
+        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : s;
+      document.documentElement.setAttribute('data-bs-theme', resolved);
+      if (resolved === 'dark') {
+        document.getElementById('hljs-light').disabled = true;
+        document.getElementById('hljs-dark').disabled = false;
+      }
+    })();
+  </script>
+  <style>
+    .code-tabs { border-bottom: 1px solid var(--bs-border-color); }
+    .code-tabs .nav-link { font-size: .75rem; border-radius: .25rem .25rem 0 0; color: var(--bs-body-color); }
+    .code-tabs .nav-link.active { background: var(--bs-tertiary-bg); border-color: var(--bs-border-color) var(--bs-border-color) var(--bs-tertiary-bg); }
+    .code-block { padding: .75rem 1rem; max-height: 320px; overflow: auto; }
+    /* Metric badges */
+    .metric-badges { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+    .metric-badge {
+      display: inline-flex; align-items: center; gap: .25rem;
+      font-size: .65rem; font-weight: 600; line-height: 1;
+      padding: .2rem .45rem; border-radius: .25rem;
+      cursor: default; position: relative;
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-badge--time { background: #dcfce7; color: #166534; }
+    .metric-badge--dom  { background: #dbeafe; color: #1e40af; }
+    .metric-badge--heap { background: #fef3c7; color: #92400e; border: 1px dashed #f59e0b; }
+    .metric-badge .metric-icon { font-size: .6rem; opacity: .7; }
+    /* Tooltip */
+    .metric-badge::after {
+      content: attr(data-tip);
+      position: absolute; bottom: calc(100% + 6px); left: 50%;
+      transform: translateX(-50%); white-space: nowrap;
+      background: #1e293b; color: #f8fafc; font-weight: 400;
+      font-size: .65rem; padding: .3rem .55rem; border-radius: .3rem;
+      pointer-events: none; opacity: 0; transition: opacity .15s;
+      z-index: 10;
+    }
+    .metric-badge::before {
+      content: ''; position: absolute; bottom: calc(100% + 2px); left: 50%;
+      transform: translateX(-50%);
+      border: 4px solid transparent; border-top-color: #1e293b;
+      pointer-events: none; opacity: 0; transition: opacity .15s;
+      z-index: 10;
+    }
+    .metric-badge:hover::after, .metric-badge:hover::before { opacity: 1; }
+    [data-bs-theme="dark"] .metric-badge--time { background: #166534; color: #bbf7d0; }
+    [data-bs-theme="dark"] .metric-badge--dom  { background: #1e3a5f; color: #bfdbfe; }
+    [data-bs-theme="dark"] .metric-badge--heap { background: #78350f; color: #fef3c7; border-color: #b45309; }
+    [data-bs-theme="dark"] .metric-badge::after { background: #e2e8f0; color: #0f172a; }
+    [data-bs-theme="dark"] .metric-badge::before { border-top-color: #e2e8f0; }
+    /* Chart dark mode: handled by dist/style.css custom properties */
+    /* Watermark text overlay (pure CSS, no lib changes) */
+    .chart-watermark-text::after {
+      content: attr(data-watermark);
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font: 600 clamp(2rem, 7vw, 4rem) system-ui, -apple-system, sans-serif;
+      color: rgba(0,0,0,0.09);
+      pointer-events: none;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+    [data-bs-theme="dark"] .chart-watermark-text::after,
+    .dark .chart-watermark-text::after {
+      color: rgba(255,255,255,0.07);
+    }
+    /* Watermark image overlay (pure CSS, no lib changes) */
+    .chart-watermark-img::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 50%;
+      height: 40%;
+      background: var(--watermark) center/contain no-repeat;
+      opacity: 0.07;
+      pointer-events: none;
+    }
+    [data-bs-theme="dark"] .chart-watermark-img::after,
+    .dark .chart-watermark-img::after {
+      filter: invert(1);
+      opacity: 0.06;
+    }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom mb-4 sticky-top">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="#">nanocharts</a>
+    <span class="badge bg-primary-subtle text-primary-emphasis">v1.0.0</span>
+    <ul class="navbar-nav me-auto ms-3 gap-1">
+      <li class="nav-item"><a class="nav-link py-1 px-2" href="#line"><i class="bi bi-graph-up me-1"></i>Line</a></li>
+      <li class="nav-item"><a class="nav-link py-1 px-2" href="#bar"><i class="bi bi-bar-chart me-1"></i>Bar</a></li>
+      <li class="nav-item"><a class="nav-link py-1 px-2" href="#pie"><i class="bi bi-pie-chart me-1"></i>Pie</a></li>
+      <li class="nav-item"><a class="nav-link py-1 px-2" href="#docs"><i class="bi bi-book me-1"></i>Docs</a></li>
+    </ul>
+    <div class="dropdown">
+      <button class="btn btn-sm btn-outline-secondary dropdown-toggle" id="bd-theme" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Toggle theme">
+        <i class="bi bi-circle-half me-1" id="bd-theme-icon"></i>
+        <span id="bd-theme-text">Auto</span>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-bs-theme-value="light"><i class="bi bi-sun-fill"></i> Light</button></li>
+        <li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-bs-theme-value="dark"><i class="bi bi-moon-stars-fill"></i> Dark</button></li>
+        <li><button type="button" class="dropdown-item d-flex align-items-center gap-2 active" data-bs-theme-value="auto"><i class="bi bi-circle-half"></i> Auto</button></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container-lg pb-5">
+
+  <div class="row mb-4">
+    <div class="col">
+      <h1 class="h3">Examples</h1>
+      <p class="text-body-secondary mb-2">Lightweight SVG+HTML hybrid charts. Zero dependencies, typed. Line, bar &amp; pie.</p>
+      <div class="d-flex gap-2 flex-wrap">
+        <span class="badge bg-success-subtle text-success-emphasis">~4.4 KB brotli</span>
+        <span class="badge bg-body-secondary text-body-secondary">~5.1 KB gzip</span>
+        <span class="badge bg-body-secondary text-body-secondary">JS ~3.7 KB + CSS ~0.7 KB brotli</span>
+        <span class="badge bg-body-secondary text-body-secondary">~12 KB + ~2.6 KB min</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CDN ==================== -->
+  <div class="row mb-4">
+    <div class="col">
+      <h2 class="h5 mb-3"><i class="bi bi-cloud-download me-2"></i>CDN</h2>
+      <div class="d-flex flex-column gap-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">CSS</span>
+          <input type="text" class="form-control font-monospace" id="cdn-css" readonly
+            value='&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.0/dist/style.min.css" rel="stylesheet" crossorigin="anonymous"&gt;'>
+          <button class="btn btn-outline-secondary cdn-copy" data-target="cdn-css"><i class="bi bi-clipboard"></i></button>
+        </div>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">JS</span>
+          <input type="text" class="form-control font-monospace" id="cdn-js" readonly
+            value='&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.0/dist/nanocharts.min.global.js" crossorigin="anonymous"&gt;&lt;/script&gt;'>
+          <button class="btn btn-outline-secondary cdn-copy" data-target="cdn-js"><i class="bi bi-clipboard"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LINE CHARTS ==================== -->
+  <h2 id="line" class="h5 mb-3"><i class="bi bi-graph-up me-2"></i>Line Chart</h2>
+
+  <div class="row">
+    <!-- Basic Line -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Basic Line</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-basic"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-basic"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-basic"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-basic">NanoLineChart('container', {
+  data: [[5, 12, 8, 20, 15, 25, 18]],
+  labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  xLabel: 'Day',
+  yLabel: 'Sales'
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multi-series Smooth + Area -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Smooth + Area Fill</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-smooth"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-smooth"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-smooth"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-smooth">NanoLineChart('container', {
+  data: [
+    [3, 7, 12, 9, 15, 20, 17],
+    [10, 5, 8, 14, 11, 9, 22]
+  ],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+  xLabel: 'Month',
+  yLabel: 'Revenue (k)',
+  smooth: true,
+  areaFill: true,
+  areaOpacity: 0.15
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dashed Grid + Custom Colors -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Dashed Grid + Custom Colors</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-dashed"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-dashed"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-dashed"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-dashed">NanoLineChart('container', {
+  data: [
+    [22, 28, 35, 30, 42, 38, 45],
+    [15, 20, 18, 25, 22, 30, 28],
+    [8, 10, 14, 12, 18, 15, 20]
+  ],
+  labels: ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7'],
+  colors: ['#6366f1', '#ec4899', '#14b8a6'],
+  gridDashed: true,
+  strokeWidth: 3
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Minimal (no grid, no ticks) -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Minimal (No Grid/Ticks)</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-minimal"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-minimal"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-minimal"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-minimal">NanoLineChart('container', {
+  data: [[10, 25, 18, 30, 22, 40, 35, 50, 42]],
+  labels: ['', '', '', '', '', '', '', '', ''],
+  showGrid: false,
+  showTicks: false,
+  smooth: true,
+  areaFill: true,
+  areaOpacity: 0.2,
+  colors: ['#10b981']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thick Stroke Single Series -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Thick Stroke + Custom Size</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-thick"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-thick"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-thick"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-thick">NanoLineChart('container', {
+  data: [[120, 180, 150, 220, 190, 260]],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  xLabel: 'Month',
+  yLabel: 'Users',
+  strokeWidth: 4,
+  height: 250,
+  colors: ['#f59e0b']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multi-series Area Comparison -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Area Comparison (3 Series)</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-area3"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-area3"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-area3"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-area3">NanoLineChart('container', {
+  data: [
+    [50, 60, 55, 70, 65, 80],
+    [30, 40, 35, 50, 45, 55],
+    [10, 15, 20, 25, 30, 35]
+  ],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  xLabel: 'Month',
+  yLabel: 'Traffic (k)',
+  smooth: true,
+  areaFill: true,
+  areaOpacity: 0.12,
+  colors: ['#3b82f6', '#ef4444', '#22c55e']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Watermark / Copyright (Text) -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Watermark — Text</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-watermark"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-watermark"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-watermark" class="chart-watermark-text" data-watermark="nanocharts"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-watermark">NanoLineChart('container', {
+  data: [[8, 15, 12, 22, 18, 28, 24]],
+  labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  xLabel: 'Day',
+  yLabel: 'Visitors',
+  smooth: true,
+  areaFill: true,
+  areaOpacity: 0.1,
+  colors: ['#6366f1']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Watermark / Copyright (Image Logo) -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Watermark — Image Logo</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-watermark-img"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-watermark-img"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div class="chart-watermark-img" style="--watermark: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjAgNDgiPjxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSI0NCIgaGVpZ2h0PSI0NCIgcng9IjkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLXdpZHRoPSIyLjUiLz48cGF0aCBkPSJNMTQgMzIgTDI0IDE0IEwzNCAzMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyMiIgcj0iMi41IiBmaWxsPSIjMDAwIi8+PHRleHQgeD0iNjAiIHk9IjIyIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiIGZvbnQtc2l6ZT0iMjAiIGZpbGw9IiMwMDAiPkFDTUU8L3RleHQ+PHRleHQgeD0iNjAiIHk9IjQwIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI0MDAiIGZvbnQtc2l6ZT0iMTIiIGZpbGw9IiMwMDAiIGxldHRlci1zcGFjaW5nPSIwLjEyZW0iPkFOQUxZVElDUzwvdGV4dD48L3N2Zz4='); position: relative"><div id="line-watermark-img"></div></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-watermark-img">NanoLineChart('container', {
+  data: [[12, 19, 15, 25, 22, 30, 28]],
+  labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  xLabel: 'Day',
+  yLabel: 'Requests',
+  smooth: true,
+  colors: ['#ef4444']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BAR CHARTS ==================== -->
+  <h2 id="bar" class="h5 mb-3 mt-4"><i class="bi bi-bar-chart me-2"></i>Bar Chart</h2>
+
+  <div class="row">
+    <!-- Basic Bar -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Basic Bar</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-basic"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-basic"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-basic"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-basic">NanoBarChart('container', {
+  data: [[40, 65, 30, 80, 55]],
+  labels: ['Chrome', 'Firefox', 'Safari', 'Edge', 'Other'],
+  xLabel: 'Browser',
+  yLabel: 'Users'
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Grouped Bar -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Grouped (Year-over-Year)</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-grouped"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-grouped"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-grouped"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-grouped">NanoBarChart('container', {
+  data: [
+    [20, 35, 45, 30],
+    [30, 25, 40, 50]
+  ],
+  labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+  xLabel: 'Quarter',
+  yLabel: 'Revenue (k)',
+  colors: ['#215CAF', '#00C9A7']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stacked Bar -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Stacked Bar</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-stacked"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-stacked"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-stacked"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-stacked">NanoBarChart('container', {
+  data: [
+    [12, 18, 22, 15, 20],
+    [8, 12, 10, 18, 14],
+    [5, 8, 6, 10, 9]
+  ],
+  labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+  xLabel: 'Day',
+  yLabel: 'Tasks',
+  stacked: true,
+  colors: ['#215CAF', '#007894', '#00C9A7']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Horizontal Bar -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Horizontal Bar</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-horiz"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-horiz"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-horiz"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-horiz">NanoBarChart('container', {
+  data: [[85, 72, 60, 45, 30]],
+  labels: ['JavaScript', 'Python', 'TypeScript', 'Rust', 'Go'],
+  xLabel: 'Popularity',
+  horizontal: true,
+  colors: ['#F69C3D']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Negative Values -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Negative Values (P&amp;L)</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-negative"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-negative"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-negative"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-negative">NanoBarChart('container', {
+  data: [[15, -8, 22, -12, 30, -5]],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  xLabel: 'Month',
+  yLabel: 'Profit (k)',
+  colors: ['#6366f1']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Gap + Dashed Grid -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Custom Gap + Dashed Grid</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-gap"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-gap"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-gap"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-gap">NanoBarChart('container', {
+  data: [
+    [45, 60, 35, 80],
+    [30, 45, 55, 40]
+  ],
+  labels: ['Web', 'iOS', 'Android', 'Desktop'],
+  xLabel: 'Platform',
+  yLabel: 'Sessions (k)',
+  barGap: 0.4,
+  gridDashed: true,
+  colors: ['#8b5cf6', '#f43f5e']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PIE CHARTS ==================== -->
+  <h2 id="pie" class="h5 mb-3 mt-4"><i class="bi bi-pie-chart me-2"></i>Pie &amp; Donut Chart</h2>
+
+  <div class="row">
+    <!-- Basic Pie -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Basic Pie</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="pie-basic"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-pie-basic"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="pie-basic"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-pie-basic">NanoPieChart('container', {
+  data: [40, 25, 20, 15],
+  labels: ['Desktop', 'Mobile', 'Tablet', 'Other']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Donut -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Donut</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="pie-donut"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-pie-donut"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="pie-donut"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-pie-donut">NanoPieChart('container', {
+  data: [35, 30, 20, 10, 5],
+  labels: ['React', 'Vue', 'Angular', 'Svelte', 'Other'],
+  donut: true,
+  donutWidth: 50
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Donut Custom Colors + Thin Ring -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Thin Donut + Custom Colors</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="pie-thin"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-pie-thin"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="pie-thin"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-pie-thin">NanoPieChart('container', {
+  data: [50, 30, 20],
+  labels: ['Completed', 'In Progress', 'Pending'],
+  donut: true,
+  donutWidth: 25,
+  colors: ['#22c55e', '#f59e0b', '#ef4444']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Many Slices -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Many Slices (Budget)</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="pie-many"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-pie-many"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="pie-many"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-pie-many">NanoPieChart('container', {
+  data: [30, 20, 15, 12, 10, 8, 5],
+  labels: ['Rent', 'Food', 'Transport', 'Utilities',
+    'Health', 'Savings', 'Other'],
+  colors: ['#3b82f6', '#ef4444', '#f59e0b',
+    '#8b5cf6', '#ec4899', '#10b981', '#6b7280']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- No Labels Pie -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>No Labels (Hover Only)</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="pie-nolabel"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-pie-nolabel"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="pie-nolabel"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-pie-nolabel">NanoPieChart('container', {
+  data: [60, 25, 15],
+  labels: ['Organic', 'Paid', 'Referral'],
+  showLabels: false,
+  colors: ['#0ea5e9', '#f97316', '#a855f7']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Large Donut -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Wide Donut + Custom Size</span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="pie-wide"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-pie-wide"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="pie-wide"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-pie-wide">NanoPieChart('container', {
+  data: [70, 30],
+  labels: ['Used', 'Free'],
+  donut: true,
+  donutWidth: 80,
+  width: 300,
+  height: 300,
+  colors: ['#3b82f6', '#e5e7eb']
+});</code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DOCUMENTATION ==================== -->
+  <h2 id="docs" class="h5 mb-3 mt-5"><i class="bi bi-book me-2"></i>Documentation</h2>
+
+  <!-- Install -->
+  <div class="card mb-4">
+    <div class="card-header"><span>Installation</span></div>
+    <div class="card-body">
+      <h6>npm / yarn / pnpm</h6>
+      <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-bash">npm install @anvme/nanocharts</code></pre>
+      <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-javascript">import { NanoLineChart, NanoBarChart, NanoPieChart } from '@anvme/nanocharts';
+import '@anvme/nanocharts/style.css';</code></pre>
+      <h6>CDN (no build step)</h6>
+      <pre class="mb-0 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.0/dist/style.min.css" rel="stylesheet"&gt;
+&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.0/dist/nanocharts.min.global.js"&gt;&lt;/script&gt;</code></pre>
+    </div>
+  </div>
+
+  <!-- API Reference -->
+  <div class="card mb-4">
+    <div class="card-header"><span>API Reference</span></div>
+    <div class="card-body p-0">
+
+      <!-- NanoLineChart -->
+      <h6 class="px-3 pt-3 mb-2"><code>NanoLineChart(containerId, config)</code></h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped mb-0 small">
+          <thead><tr><th class="ps-3">Option</th><th>Type</th><th>Default</th><th class="pe-3">Description</th></tr></thead>
+          <tbody>
+            <tr><td class="ps-3"><code>data</code></td><td><code>number[][]</code></td><td>&mdash;</td><td class="pe-3">Array of series. Each inner array is one line.</td></tr>
+            <tr><td class="ps-3"><code>labels</code></td><td><code>string[]</code></td><td>&mdash;</td><td class="pe-3">X-axis labels. Must match series length.</td></tr>
+            <tr><td class="ps-3"><code>xLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">X-axis title.</td></tr>
+            <tr><td class="ps-3"><code>yLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">Y-axis title.</td></tr>
+            <tr><td class="ps-3"><code>colors</code></td><td><code>string[]</code></td><td>brand palette</td><td class="pe-3">Color per series.</td></tr>
+            <tr><td class="ps-3"><code>width</code></td><td><code>number</code></td><td>container width</td><td class="pe-3">Chart width in px.</td></tr>
+            <tr><td class="ps-3"><code>height</code></td><td><code>number</code></td><td><code>350</code></td><td class="pe-3">Chart height in px.</td></tr>
+            <tr><td class="ps-3"><code>smooth</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Catmull-Rom spline smoothing.</td></tr>
+            <tr><td class="ps-3"><code>areaFill</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Semi-transparent fill under lines.</td></tr>
+            <tr><td class="ps-3"><code>areaOpacity</code></td><td><code>number</code></td><td><code>0.1</code></td><td class="pe-3">Area fill opacity (0&ndash;1).</td></tr>
+            <tr><td class="ps-3"><code>strokeWidth</code></td><td><code>number</code></td><td><code>2.5</code></td><td class="pe-3">Line stroke width.</td></tr>
+            <tr><td class="ps-3"><code>showTicks</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show X/Y tick labels.</td></tr>
+            <tr><td class="ps-3"><code>showGrid</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show grid lines.</td></tr>
+            <tr><td class="ps-3"><code>gridDashed</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Dashed grid lines.</td></tr>
+            <tr><td class="ps-3"><code>hover</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Enable hover tooltip + indicator.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <hr class="my-0">
+
+      <!-- NanoBarChart -->
+      <h6 class="px-3 pt-3 mb-2"><code>NanoBarChart(containerId, config)</code></h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped mb-0 small">
+          <thead><tr><th class="ps-3">Option</th><th>Type</th><th>Default</th><th class="pe-3">Description</th></tr></thead>
+          <tbody>
+            <tr><td class="ps-3"><code>data</code></td><td><code>number[][]</code></td><td>&mdash;</td><td class="pe-3">Array of series. Each inner array is one series.</td></tr>
+            <tr><td class="ps-3"><code>labels</code></td><td><code>string[]</code></td><td>&mdash;</td><td class="pe-3">Category labels.</td></tr>
+            <tr><td class="ps-3"><code>xLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">X-axis title.</td></tr>
+            <tr><td class="ps-3"><code>yLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">Y-axis title.</td></tr>
+            <tr><td class="ps-3"><code>colors</code></td><td><code>string[]</code></td><td>brand palette</td><td class="pe-3">Color per series.</td></tr>
+            <tr><td class="ps-3"><code>width</code></td><td><code>number</code></td><td>container width</td><td class="pe-3">Chart width in px.</td></tr>
+            <tr><td class="ps-3"><code>height</code></td><td><code>number</code></td><td><code>350</code></td><td class="pe-3">Chart height in px.</td></tr>
+            <tr><td class="ps-3"><code>stacked</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Stack series instead of grouping.</td></tr>
+            <tr><td class="ps-3"><code>horizontal</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Horizontal bars (categories on Y).</td></tr>
+            <tr><td class="ps-3"><code>barGap</code></td><td><code>number</code></td><td><code>0.2</code></td><td class="pe-3">Gap between groups (0&ndash;1 fraction).</td></tr>
+            <tr><td class="ps-3"><code>showTicks</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show tick labels.</td></tr>
+            <tr><td class="ps-3"><code>showGrid</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show grid lines.</td></tr>
+            <tr><td class="ps-3"><code>gridDashed</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Dashed grid lines.</td></tr>
+            <tr><td class="ps-3"><code>hover</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Enable hover tooltip + indicator.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <hr class="my-0">
+
+      <!-- NanoPieChart -->
+      <h6 class="px-3 pt-3 mb-2"><code>NanoPieChart(containerId, config)</code></h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped mb-0 small">
+          <thead><tr><th class="ps-3">Option</th><th>Type</th><th>Default</th><th class="pe-3">Description</th></tr></thead>
+          <tbody>
+            <tr><td class="ps-3"><code>data</code></td><td><code>number[]</code></td><td>&mdash;</td><td class="pe-3">One numeric value per slice.</td></tr>
+            <tr><td class="ps-3"><code>labels</code></td><td><code>string[]</code></td><td>&mdash;</td><td class="pe-3">Label per slice.</td></tr>
+            <tr><td class="ps-3"><code>colors</code></td><td><code>string[]</code></td><td>brand palette</td><td class="pe-3">Color per slice.</td></tr>
+            <tr><td class="ps-3"><code>width</code></td><td><code>number</code></td><td>container width</td><td class="pe-3">Chart width in px.</td></tr>
+            <tr><td class="ps-3"><code>height</code></td><td><code>number</code></td><td>= width</td><td class="pe-3">Chart height in px (square by default).</td></tr>
+            <tr><td class="ps-3"><code>donut</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Donut mode (hollow center).</td></tr>
+            <tr><td class="ps-3"><code>donutWidth</code></td><td><code>number</code></td><td><code>60</code></td><td class="pe-3">Donut ring thickness in px.</td></tr>
+            <tr><td class="ps-3"><code>showLabels</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show labels outside slices.</td></tr>
+            <tr><td class="ps-3"><code>hover</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Enable hover tooltip.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theming -->
+  <div class="card mb-4">
+    <div class="card-header"><span>Theming &amp; Dark Mode</span></div>
+    <div class="card-body">
+      <p class="mb-2">Charts auto-adapt to dark mode via <code>prefers-color-scheme</code>. You can also force dark mode with any of these:</p>
+      <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;!-- Bootstrap 5.3 --&gt;
+&lt;html data-bs-theme="dark"&gt;
+
+&lt;!-- Tailwind --&gt;
+&lt;html class="dark"&gt;
+
+&lt;!-- Standalone --&gt;
+&lt;div class="chart-dark"&gt;
+  &lt;div id="chart"&gt;&lt;/div&gt;
+&lt;/div&gt;</code></pre>
+      <h6>CSS Custom Properties</h6>
+      <p class="mb-2 text-body-secondary small">Override on the <code>.chart</code> SVG element or a parent wrapper:</p>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped mb-0 small">
+          <thead><tr><th class="ps-3">Property</th><th>Light default</th><th class="pe-3">Description</th></tr></thead>
+          <tbody>
+            <tr><td class="ps-3"><code>--chart-bg</code></td><td><code>#fff</code></td><td class="pe-3">Chart background</td></tr>
+            <tr><td class="ps-3"><code>--chart-grid</code></td><td><code>#e0e0e0</code></td><td class="pe-3">Grid line color</td></tr>
+            <tr><td class="ps-3"><code>--chart-text</code></td><td><code>#666</code></td><td class="pe-3">Tick label color</td></tr>
+            <tr><td class="ps-3"><code>--chart-title</code></td><td><code>#333</code></td><td class="pe-3">Axis title color</td></tr>
+            <tr><td class="ps-3"><code>--chart-zero-line</code></td><td><code>#999</code></td><td class="pe-3">Zero-axis line color</td></tr>
+            <tr><td class="ps-3"><code>--chart-indicator-stroke</code></td><td><code>#fff</code></td><td class="pe-3">Hover indicator stroke</td></tr>
+            <tr><td class="ps-3"><code>--chart-indicator-bar-fill</code></td><td><code>rgba(255,255,255,0.3)</code></td><td class="pe-3">Bar hover fill</td></tr>
+            <tr><td class="ps-3"><code>--chart-indicator-bar-stroke</code></td><td><code>#333</code></td><td class="pe-3">Bar hover stroke</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Watermark -->
+  <div class="card mb-4">
+    <div class="card-header"><span>Watermark / Copyright</span></div>
+    <div class="card-body">
+      <p class="mb-2">Add a text or image watermark with pure CSS &mdash; no library changes needed.</p>
+      <h6>Text watermark</h6>
+      <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;div id="chart" class="chart-watermark-text" data-watermark="Your Brand"&gt;&lt;/div&gt;</code></pre>
+      <h6>Image watermark</h6>
+      <p class="mb-2 text-body-secondary small">Wrap the chart container so <code>--watermark</code> survives the library's inline style reset:</p>
+      <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;div class="chart-watermark-img" style="--watermark: url('logo.png'); position: relative"&gt;
+  &lt;div id="chart"&gt;&lt;/div&gt;
+&lt;/div&gt;</code></pre>
+      <p class="mb-0 text-body-secondary small">See the CSS tab on the watermark examples above for the full <code>::after</code> styles.</p>
+    </div>
+  </div>
+
+  <!-- Browser Support -->
+  <div class="card mb-4">
+    <div class="card-header"><span>Browser Support</span></div>
+    <div class="card-body">
+      <p class="mb-0">All modern browsers: Chrome, Firefox, Safari, Edge. No IE11. Uses <code>SVGElement</code>, <code>Int16Array</code>, <code>Float64Array</code>, <code>requestAnimationFrame</code>, CSS custom properties.</p>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.0/dist/nanocharts.min.global.js" crossorigin="anonymous"></script>
+<script>
+// ── Chart registry (used for rendering + randomize) ──
+var charts = [
+  { id: 'line-basic', type: 'line', config: {
+    data: [[5, 12, 8, 20, 15, 25, 18]],
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    xLabel: 'Day', yLabel: 'Sales'
+  }},
+  { id: 'line-smooth', type: 'line', config: {
+    data: [[3, 7, 12, 9, 15, 20, 17], [10, 5, 8, 14, 11, 9, 22]],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+    xLabel: 'Month', yLabel: 'Revenue (k)',
+    smooth: true, areaFill: true, areaOpacity: 0.15
+  }},
+  { id: 'line-dashed', type: 'line', config: {
+    data: [[22, 28, 35, 30, 42, 38, 45], [15, 20, 18, 25, 22, 30, 28], [8, 10, 14, 12, 18, 15, 20]],
+    labels: ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7'],
+    colors: ['#6366f1', '#ec4899', '#14b8a6'], gridDashed: true, strokeWidth: 3
+  }},
+  { id: 'line-minimal', type: 'line', config: {
+    data: [[10, 25, 18, 30, 22, 40, 35, 50, 42]],
+    labels: ['', '', '', '', '', '', '', '', ''],
+    showGrid: false, showTicks: false, smooth: true, areaFill: true, areaOpacity: 0.2, colors: ['#10b981']
+  }},
+  { id: 'line-thick', type: 'line', config: {
+    data: [[120, 180, 150, 220, 190, 260]],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+    xLabel: 'Month', yLabel: 'Users', strokeWidth: 4, height: 250, colors: ['#f59e0b']
+  }},
+  { id: 'line-area3', type: 'line', config: {
+    data: [[50, 60, 55, 70, 65, 80], [30, 40, 35, 50, 45, 55], [10, 15, 20, 25, 30, 35]],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+    xLabel: 'Month', yLabel: 'Traffic (k)',
+    smooth: true, areaFill: true, areaOpacity: 0.12, colors: ['#3b82f6', '#ef4444', '#22c55e']
+  }},
+  { id: 'line-watermark', type: 'line', config: {
+    data: [[8, 15, 12, 22, 18, 28, 24]],
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    xLabel: 'Day', yLabel: 'Visitors',
+    smooth: true, areaFill: true, areaOpacity: 0.1, colors: ['#6366f1']
+  }},
+  { id: 'line-watermark-img', type: 'line', config: {
+    data: [[12, 19, 15, 25, 22, 30, 28]],
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    xLabel: 'Day', yLabel: 'Requests',
+    smooth: true, colors: ['#ef4444']
+  }},
+  { id: 'bar-basic', type: 'bar', config: {
+    data: [[40, 65, 30, 80, 55]],
+    labels: ['Chrome', 'Firefox', 'Safari', 'Edge', 'Other'],
+    xLabel: 'Browser', yLabel: 'Users'
+  }},
+  { id: 'bar-grouped', type: 'bar', config: {
+    data: [[20, 35, 45, 30], [30, 25, 40, 50]],
+    labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+    xLabel: 'Quarter', yLabel: 'Revenue (k)', colors: ['#215CAF', '#00C9A7']
+  }},
+  { id: 'bar-stacked', type: 'bar', config: {
+    data: [[12, 18, 22, 15, 20], [8, 12, 10, 18, 14], [5, 8, 6, 10, 9]],
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+    xLabel: 'Day', yLabel: 'Tasks', stacked: true, colors: ['#215CAF', '#007894', '#00C9A7']
+  }},
+  { id: 'bar-horiz', type: 'bar', config: {
+    data: [[85, 72, 60, 45, 30]],
+    labels: ['JavaScript', 'Python', 'TypeScript', 'Rust', 'Go'],
+    xLabel: 'Popularity', horizontal: true, colors: ['#F69C3D']
+  }},
+  { id: 'bar-negative', type: 'bar', neg: true, config: {
+    data: [[15, -8, 22, -12, 30, -5]],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+    xLabel: 'Month', yLabel: 'Profit (k)', colors: ['#6366f1']
+  }},
+  { id: 'bar-gap', type: 'bar', config: {
+    data: [[45, 60, 35, 80], [30, 45, 55, 40]],
+    labels: ['Web', 'iOS', 'Android', 'Desktop'],
+    xLabel: 'Platform', yLabel: 'Sessions (k)', barGap: 0.4, gridDashed: true, colors: ['#8b5cf6', '#f43f5e']
+  }},
+  { id: 'pie-basic', type: 'pie', config: {
+    data: [40, 25, 20, 15],
+    labels: ['Desktop', 'Mobile', 'Tablet', 'Other']
+  }},
+  { id: 'pie-donut', type: 'pie', config: {
+    data: [35, 30, 20, 10, 5],
+    labels: ['React', 'Vue', 'Angular', 'Svelte', 'Other'],
+    donut: true, donutWidth: 50
+  }},
+  { id: 'pie-thin', type: 'pie', config: {
+    data: [50, 30, 20],
+    labels: ['Completed', 'In Progress', 'Pending'],
+    donut: true, donutWidth: 25, colors: ['#22c55e', '#f59e0b', '#ef4444']
+  }},
+  { id: 'pie-many', type: 'pie', config: {
+    data: [30, 20, 15, 12, 10, 8, 5],
+    labels: ['Rent', 'Food', 'Transport', 'Utilities', 'Health', 'Savings', 'Other'],
+    colors: ['#3b82f6', '#ef4444', '#f59e0b', '#8b5cf6', '#ec4899', '#10b981', '#6b7280']
+  }},
+  { id: 'pie-nolabel', type: 'pie', config: {
+    data: [60, 25, 15],
+    labels: ['Organic', 'Paid', 'Referral'],
+    showLabels: false, colors: ['#0ea5e9', '#f97316', '#a855f7']
+  }},
+  { id: 'pie-wide', type: 'pie', config: {
+    data: [70, 30],
+    labels: ['Used', 'Free'],
+    donut: true, donutWidth: 80, width: 300, height: 300, colors: ['#3b82f6', '#e5e7eb']
+  }}
+];
+
+var fns = { line: NanoLineChart, bar: NanoBarChart, pie: NanoPieChart };
+
+// ── Metric helpers ──
+var hasMemory = !!(performance && performance.memory && performance.memory.usedJSHeapSize);
+
+function measureChart(id, type, config) {
+  var el = document.getElementById(id);
+  var heapBefore = hasMemory ? performance.memory.usedJSHeapSize : 0;
+  var t0 = performance.now();
+  fns[type](id, config);
+  var t1 = performance.now();
+  var heapAfter = hasMemory ? performance.memory.usedJSHeapSize : 0;
+  var nodes = el.querySelectorAll('*').length;
+  return {
+    time: t1 - t0,
+    nodes: nodes,
+    heap: hasMemory ? Math.max(0, heapAfter - heapBefore) : null
+  };
+}
+
+function formatTime(ms) {
+  return ms < 1 ? (ms * 1000).toFixed(0) + ' \u00B5s' : ms.toFixed(2) + ' ms';
+}
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  return (b / 1024).toFixed(1) + ' KB';
+}
+
+function renderBadges(cardHeader, metrics) {
+  var wrap = document.createElement('div');
+  wrap.className = 'metric-badges mt-1';
+
+  // Render time badge (all browsers)
+  var timeBadge = document.createElement('span');
+  timeBadge.className = 'metric-badge metric-badge--time';
+  timeBadge.setAttribute('data-tip', 'Render time — JS execution time to build the chart DOM (performance.now). All browsers.');
+  timeBadge.innerHTML = '<i class="bi bi-lightning-charge-fill metric-icon"></i>' + formatTime(metrics.time);
+  wrap.appendChild(timeBadge);
+
+  // DOM nodes badge (all browsers)
+  var domBadge = document.createElement('span');
+  domBadge.className = 'metric-badge metric-badge--dom';
+  domBadge.setAttribute('data-tip', 'DOM nodes — total SVG/HTML elements created inside the chart container. All browsers.');
+  domBadge.innerHTML = '<i class="bi bi-diagram-3-fill metric-icon"></i>' + metrics.nodes + ' nodes';
+  wrap.appendChild(domBadge);
+
+  // Heap delta badge (Chrome only)
+  if (metrics.heap !== null) {
+    var heapBadge = document.createElement('span');
+    heapBadge.className = 'metric-badge metric-badge--heap';
+    heapBadge.setAttribute('data-tip', 'Heap \u0394 — JS heap memory delta during chart creation (performance.memory). Chrome/Edge only.');
+    heapBadge.innerHTML = '<i class="bi bi-memory metric-icon"></i>' + formatBytes(metrics.heap);
+    wrap.appendChild(heapBadge);
+  }
+
+  // Insert badges below the chart name
+  var nameSpan = cardHeader.querySelector(':scope > span');
+  if (nameSpan) {
+    nameSpan.style.display = 'flex';
+    nameSpan.style.flexDirection = 'column';
+    nameSpan.style.gap = '.25rem';
+    nameSpan.appendChild(wrap);
+  }
+}
+
+// ── Render all charts with metrics ──
+charts.forEach(function(c) {
+  var metrics = measureChart(c.id, c.type, c.config);
+  var card = document.getElementById(c.id).closest('.card');
+  if (card) renderBadges(card.querySelector('.card-header'), metrics);
+});
+
+// ── Build JS / HTML tabs in each code footer ──
+(function() {
+  var CDN_CSS = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.0/dist/style.min.css';
+  var CDN_JS  = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.0/dist/nanocharts.min.global.js';
+
+  document.querySelectorAll('.card-footer').forEach(function(footer, i) {
+    var code = footer.querySelector('code');
+    if (!code) return;
+
+    var jsCode = code.textContent;
+    var codeId = code.id;
+    var tid = 'ctab-' + i;
+
+    // Detect watermark type
+    var card = footer.closest('.card');
+    var wmText = !!card.querySelector('.chart-watermark-text');
+    var wmImg = !!card.querySelector('.chart-watermark-img');
+    var hasWatermark = wmText || wmImg;
+
+    // Build full HTML example
+    var indented = jsCode.split('\n').map(function(l) { return '    ' + l; }).join('\n');
+    var chartDiv, watermarkStyle = '';
+    if (wmText) {
+      chartDiv = '  <div id="chart" class="chart-watermark-text"\n       data-watermark="nanocharts" style="max-width: 600px"></div>';
+      watermarkStyle =
+        '  <style>\n' +
+        '    .chart-watermark-text::after {\n' +
+        '      content: attr(data-watermark);\n' +
+        '      position: absolute; top: 50%; left: 50%;\n' +
+        '      transform: translate(-50%, -50%);\n' +
+        '      font: 600 clamp(2rem, 7vw, 4rem) system-ui, sans-serif;\n' +
+        '      color: rgba(0,0,0,0.09); pointer-events: none;\n' +
+        '      letter-spacing: 0.05em; white-space: nowrap;\n' +
+        '    }\n' +
+        '    @media (prefers-color-scheme: dark) {\n' +
+        '      .chart-watermark-text::after { color: rgba(255,255,255,0.07); }\n' +
+        '    }\n' +
+        '  </style>\n';
+    } else if (wmImg) {
+      chartDiv = '  <div id="chart" class="chart-watermark-img"\n       style="--watermark: url(\'logo.png\'); max-width: 600px"></div>';
+      watermarkStyle =
+        '  <style>\n' +
+        '    .chart-watermark-img::after {\n' +
+        '      content: \'\';\n' +
+        '      position: absolute; top: 50%; left: 50%;\n' +
+        '      transform: translate(-50%, -50%);\n' +
+        '      width: 50%; height: 40%;\n' +
+        '      background: var(--watermark) center/contain no-repeat;\n' +
+        '      opacity: 0.07; pointer-events: none;\n' +
+        '    }\n' +
+        '    @media (prefers-color-scheme: dark) {\n' +
+        '      .chart-watermark-img::after { filter: invert(1); opacity: 0.06; }\n' +
+        '    }\n' +
+        '  </style>\n';
+    } else {
+      chartDiv = '  <div id="chart" style="max-width: 600px"></div>';
+    }
+    var htmlCode =
+      '<!DOCTYPE html>\n<html>\n<head>\n' +
+      '  <link href="' + CDN_CSS + '" rel="stylesheet" crossorigin="anonymous">\n' +
+      watermarkStyle +
+      '</head>\n<body>\n\n' +
+      chartDiv + '\n\n' +
+      '  <script src="' + CDN_JS + '" crossorigin="anonymous"><\/script>\n' +
+      '  <script>\n' +
+      indented.replace("'container'", "'chart'") + '\n' +
+      '  <\/script>\n\n' +
+      '</body>\n</html>';
+
+    // Tab nav
+    var nav = document.createElement('ul');
+    nav.className = 'nav nav-tabs code-tabs px-2 pt-1';
+    nav.setAttribute('role', 'tablist');
+    nav.innerHTML =
+      '<li class="nav-item"><button class="nav-link active py-1 px-2 small" data-bs-toggle="tab" data-bs-target="#' + tid + '-js">JavaScript</button></li>' +
+      (hasWatermark ? '<li class="nav-item"><button class="nav-link py-1 px-2 small" data-bs-toggle="tab" data-bs-target="#' + tid + '-css">CSS</button></li>' : '') +
+      '<li class="nav-item"><button class="nav-link py-1 px-2 small" data-bs-toggle="tab" data-bs-target="#' + tid + '-html">HTML</button></li>';
+
+    // Tab panes
+    var panes = document.createElement('div');
+    panes.className = 'tab-content';
+
+    var jsPane = document.createElement('div');
+    jsPane.className = 'tab-pane show active';
+    jsPane.id = tid + '-js';
+    jsPane.setAttribute('role', 'tabpanel');
+    var jsPre = document.createElement('pre');
+    jsPre.className = 'mb-0 small code-block';
+    var jsEl = document.createElement('code');
+    jsEl.className = 'language-javascript';
+    jsEl.id = codeId;
+    jsEl.textContent = jsCode;
+    jsPre.appendChild(jsEl);
+    jsPane.appendChild(jsPre);
+
+    // CSS pane (watermark example only)
+    if (hasWatermark) {
+      var cssPane = document.createElement('div');
+      cssPane.className = 'tab-pane';
+      cssPane.id = tid + '-css';
+      cssPane.setAttribute('role', 'tabpanel');
+      var cssPre = document.createElement('pre');
+      cssPre.className = 'mb-0 small code-block';
+      var cssEl = document.createElement('code');
+      cssEl.className = 'language-css';
+      cssEl.textContent = wmText
+        ? '/*\n' +
+          ' * HTML: <div id="chart" class="chart-watermark-text"\n' +
+          ' *             data-watermark="Your Brand">\n' +
+          ' *\n' +
+          ' * The text comes from the data-watermark attribute.\n' +
+          ' * Change it to your company name.\n' +
+          ' */\n\n' +
+          '.chart-watermark-text::after {\n' +
+          '  content: attr(data-watermark);\n' +
+          '  position: absolute;\n' +
+          '  top: 50%;\n' +
+          '  left: 50%;\n' +
+          '  transform: translate(-50%, -50%);\n' +
+          '  font: 600 clamp(2rem, 7vw, 4rem) system-ui, sans-serif;\n' +
+          '  color: rgba(0,0,0,0.09);\n' +
+          '  pointer-events: none;\n' +
+          '  letter-spacing: 0.05em;\n' +
+          '  white-space: nowrap;\n' +
+          '}\n\n' +
+          '/* Dark mode */\n' +
+          '@media (prefers-color-scheme: dark) {\n' +
+          '  .chart-watermark-text::after {\n' +
+          '    color: rgba(255,255,255,0.07);\n' +
+          '  }\n' +
+          '}\n'
+        : '/*\n' +
+          ' * HTML: <div id="chart" class="chart-watermark-img"\n' +
+          ' *             style="--watermark: url(\'logo.png\')">\n' +
+          ' *\n' +
+          ' * Replace logo.png with your logo file or data URI.\n' +
+          ' */\n\n' +
+          '.chart-watermark-img::after {\n' +
+          '  content: \'\';\n' +
+          '  position: absolute;\n' +
+          '  top: 50%;\n' +
+          '  left: 50%;\n' +
+          '  transform: translate(-50%, -50%);\n' +
+          '  width: 50%;\n' +
+          '  height: 40%;\n' +
+          '  background: var(--watermark) center/contain no-repeat;\n' +
+          '  opacity: 0.07;\n' +
+          '  pointer-events: none;\n' +
+          '}\n\n' +
+          '/* Dark mode */\n' +
+          '@media (prefers-color-scheme: dark) {\n' +
+          '  .chart-watermark-img::after {\n' +
+          '    filter: invert(1);\n' +
+          '    opacity: 0.06;\n' +
+          '  }\n' +
+          '}\n';
+      cssPre.appendChild(cssEl);
+      cssPane.appendChild(cssPre);
+    }
+
+    var htmlPane = document.createElement('div');
+    htmlPane.className = 'tab-pane';
+    htmlPane.id = tid + '-html';
+    htmlPane.setAttribute('role', 'tabpanel');
+    var htmlPre = document.createElement('pre');
+    htmlPre.className = 'mb-0 small code-block';
+    var htmlEl = document.createElement('code');
+    htmlEl.className = 'language-xml';
+    htmlEl.textContent = htmlCode;
+    htmlPre.appendChild(htmlEl);
+    htmlPane.appendChild(htmlPre);
+
+    panes.appendChild(jsPane);
+    if (hasWatermark) panes.appendChild(cssPane);
+    panes.appendChild(htmlPane);
+
+    footer.innerHTML = '';
+    footer.className = 'card-footer bg-body-tertiary p-0';
+    footer.appendChild(nav);
+    footer.appendChild(panes);
+  });
+})();
+hljs.highlightAll();
+
+// ── Randomize ──
+function randomizeChart(id) {
+  var c, i;
+  for (i = 0; i < charts.length; i++) { if (charts[i].id === id) { c = charts[i]; break; } }
+  if (!c) return;
+
+  var cfg = {};
+  for (var k in c.config) cfg[k] = c.config[k];
+
+  if (c.type === 'pie') {
+    cfg.data = c.config.data.map(function() { return Math.floor(Math.random() * 45) + 5; });
+  } else {
+    // Find original range per series
+    cfg.data = c.config.data.map(function(series) {
+      var min = series[0], max = series[0];
+      for (var j = 1; j < series.length; j++) {
+        if (series[j] < min) min = series[j];
+        if (series[j] > max) max = series[j];
+      }
+      var range = max - min || 20;
+      var lo = c.neg ? min - range * 0.3 : Math.max(0, min - range * 0.3);
+      var hi = max + range * 0.3;
+      return series.map(function() {
+        return Math.round(lo + Math.random() * (hi - lo));
+      });
+    });
+  }
+
+  var metrics = measureChart(id, c.type, cfg);
+  var card = document.getElementById(id).closest('.card');
+  if (card) {
+    var old = card.querySelector('.metric-badges');
+    if (old) old.remove();
+    renderBadges(card.querySelector('.card-header'), metrics);
+  }
+}
+
+document.querySelectorAll('.randomize-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    randomizeChart(btn.getAttribute('data-chart'));
+  });
+});
+
+// ── Copy (code snippets — copies from active tab) ──
+document.querySelectorAll('.copy-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var card = btn.closest('.card');
+    var activePane = card.querySelector('.tab-pane.show.active');
+    var codeEl = activePane ? activePane.querySelector('code') : document.getElementById(btn.getAttribute('data-target'));
+    if (!codeEl) return;
+    navigator.clipboard.writeText(codeEl.textContent).then(function() {
+      var icon = btn.querySelector('i');
+      icon.className = 'bi bi-check-lg me-1';
+      btn.classList.replace('btn-outline-secondary', 'btn-success');
+      setTimeout(function() {
+        icon.className = 'bi bi-clipboard me-1';
+        btn.classList.replace('btn-success', 'btn-outline-secondary');
+      }, 1500);
+    });
+  });
+});
+
+// ── Copy (CDN links) ──
+document.querySelectorAll('.cdn-copy').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var val = document.getElementById(btn.getAttribute('data-target')).value;
+    navigator.clipboard.writeText(val).then(function() {
+      var icon = btn.querySelector('i');
+      icon.className = 'bi bi-check-lg';
+      btn.classList.replace('btn-outline-secondary', 'btn-success');
+      setTimeout(function() {
+        icon.className = 'bi bi-clipboard';
+        btn.classList.replace('btn-success', 'btn-outline-secondary');
+      }, 1500);
+    });
+  });
+});
+
+// ── Theme switcher (Bootstrap 5.3 color modes) ──
+(function() {
+  var iconMap = { light: 'bi-sun-fill', dark: 'bi-moon-stars-fill', auto: 'bi-circle-half' };
+  var labelMap = { light: 'Light', dark: 'Dark', auto: 'Auto' };
+
+  function getStored() { return localStorage.getItem('theme') || 'auto'; }
+
+  function resolve(theme) {
+    return theme === 'auto'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : theme;
+  }
+
+  function applyTheme(theme) {
+    var resolved = resolve(theme);
+    document.documentElement.setAttribute('data-bs-theme', resolved);
+    document.getElementById('hljs-light').disabled = resolved === 'dark';
+    document.getElementById('hljs-dark').disabled  = resolved !== 'dark';
+  }
+
+  function showActive(theme) {
+    var icon = document.getElementById('bd-theme-icon');
+    var text = document.getElementById('bd-theme-text');
+    icon.className = 'bi ' + iconMap[theme] + ' me-1';
+    text.textContent = labelMap[theme];
+    document.querySelectorAll('[data-bs-theme-value]').forEach(function(el) {
+      var isActive = el.getAttribute('data-bs-theme-value') === theme;
+      el.classList.toggle('active', isActive);
+      el.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+  }
+
+  // Apply stored/auto on load
+  var stored = getStored();
+  applyTheme(stored);
+  showActive(stored);
+
+  // Listen for system theme changes (when set to auto)
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function() {
+    if (getStored() === 'auto') applyTheme('auto');
+  });
+
+  // Toggle buttons
+  document.querySelectorAll('[data-bs-theme-value]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var theme = btn.getAttribute('data-bs-theme-value');
+      localStorage.setItem('theme', theme);
+      applyTheme(theme);
+      showActive(theme);
+    });
+  });
+})();
+</script>
+
+</body>
+</html>
