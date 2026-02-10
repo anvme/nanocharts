@@ -27,8 +27,8 @@ import '@anvme/nanocharts/style.css';
 ### CDN
 
 ```html
-<link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.2/dist/style.min.css" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.2/dist/nanocharts.min.global.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.3/dist/style.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.3/dist/nanocharts.min.global.js"></script>
 ```
 
 ## Usage
