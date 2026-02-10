@@ -1,4 +1,4 @@
-import { SVG_NS, attachHoverListeners } from './shared';
+import { SVG_NS, attachHoverListeners, observeResize } from './shared';
 
 /**
  * Configuration for a pie chart instance.
@@ -131,7 +131,12 @@ export function NanoPieChart(containerId: string, config: PieChartConfig): void 
   container.style.cssText = 'position:relative;width:' + chartWidth + 'px;height:' + chartHeight + 'px';
   container.innerHTML = svgMarkup + labelMarkup;
 
-  // ── Phase 5: Lazy hover ──
+  // ── Phase 5: Auto-resize ──
+  if (!config.width) {
+    observeResize(container, function () { NanoPieChart(containerId, config); });
+  }
+
+  // ── Phase 6: Lazy hover ──
   if (!hoverEnabled) return;
 
   var svgEl = container.firstChild as SVGSVGElement;

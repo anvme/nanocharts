@@ -1,4 +1,4 @@
-import { Padding, SVG_NS, attachHoverListeners } from './shared';
+import { Padding, SVG_NS, attachHoverListeners, observeResize } from './shared';
 
 /**
  * Configuration for a chart instance.
@@ -34,6 +34,8 @@ export interface LineChartConfig {
   strokeWidth?: number;
   /** Enable hover tooltip + indicator. Default true. */
   hover?: boolean;
+  /** Chart padding {top, right, bottom, left}. Default {top:20, right:30, bottom:50, left:60}. */
+  padding?: Partial<Padding>;
 }
 
 
@@ -46,7 +48,8 @@ export function NanoLineChart(containerId: string, config: LineChartConfig): voi
   var xLabel = config.xLabel || '';
   var yLabel = config.yLabel || '';
   var colors = config.colors || ['#215CAF', '#007894', '#00C9A7', '#DE4437', '#F69C3D'];
-  var padding: Padding = { top: 20, right: 30, bottom: 50, left: 60 };
+  var dp = config.padding || {};
+  var padding: Padding = { top: dp.top || 0, right: dp.right || 0, bottom: dp.bottom || 0, left: dp.left || 0 };
 
   var smooth = config.smooth === true;
   var areaFill = config.areaFill === true;
@@ -176,7 +179,12 @@ export function NanoLineChart(containerId: string, config: LineChartConfig): voi
   container.style.cssText = 'position:relative;width:' + chartWidth + 'px;height:' + chartHeight + 'px';
   container.innerHTML = svgMarkup + labelMarkup;
 
-  // ── Phase 5: Lazy hover ──
+  // ── Phase 5: Auto-resize ──
+  if (!config.width) {
+    observeResize(container, function () { NanoLineChart(containerId, config); });
+  }
+
+  // ── Phase 6: Lazy hover ──
   if (!hoverEnabled) return;
 
   var svg = container.firstChild as SVGSVGElement;

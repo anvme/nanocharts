@@ -1,4 +1,4 @@
-import { Padding, SVG_NS, attachHoverListeners } from './shared';
+import { Padding, SVG_NS, attachHoverListeners, observeResize } from './shared';
 
 /**
  * Configuration for a bar chart instance.
@@ -32,6 +32,8 @@ export interface BarChartConfig {
   gridDashed?: boolean;
   /** Enable hover tooltip + indicator. Default true. */
   hover?: boolean;
+  /** Chart padding {top, right, bottom, left}. Default {top:20, right:30, bottom:50, left:60} (left:80 for horizontal). */
+  padding?: Partial<Padding>;
 }
 
 
@@ -51,7 +53,8 @@ export function NanoBarChart(containerId: string, config: BarChartConfig): void 
   var gridDashed = config.gridDashed === true;
   var hoverEnabled = config.hover !== false;
   var barGap = config.barGap !== undefined ? config.barGap : 0.2;
-  var padding: Padding = { top: 20, right: 30, bottom: 50, left: horizontal ? 80 : 60 };
+  var dp = config.padding || {};
+  var padding: Padding = { top: dp.top || 0, right: dp.right || 0, bottom: dp.bottom || 0, left: dp.left || 0 };
 
   var container = document.getElementById(containerId)!;
   if (!container || !data.length || !data[0].length) return;
@@ -276,7 +279,12 @@ export function NanoBarChart(containerId: string, config: BarChartConfig): void 
   container.style.cssText = 'position:relative;width:' + chartWidth + 'px;height:' + chartHeight + 'px';
   container.innerHTML = svgMarkup + labelMarkup;
 
-  // ── Phase 5: Lazy hover ──
+  // ── Phase 5: Auto-resize ──
+  if (!config.width) {
+    observeResize(container, function () { NanoBarChart(containerId, config); });
+  }
+
+  // ── Phase 6: Lazy hover ──
   if (!hoverEnabled) return;
 
   var svgEl = container.firstChild as SVGSVGElement;

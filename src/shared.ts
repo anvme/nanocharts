@@ -46,3 +46,27 @@ export function attachHoverListeners(
 
   container.addEventListener('touchend', onLeave, { passive: true });
 }
+
+/**
+ * Watches the container's parent for width changes and re-renders the chart.
+ * Disconnects before re-render to prevent loops (render sets fixed width).
+ * The re-render will call observeResize again, keeping it alive.
+ */
+export function observeResize(
+  container: HTMLElement,
+  render: () => void
+): void {
+  if (typeof ResizeObserver === 'undefined') return;
+  var parent = container.parentElement || container;
+  var lastW = parent.clientWidth;
+  var ro = new ResizeObserver(function () {
+    var newW = parent.clientWidth;
+    if (newW && newW !== lastW) {
+      lastW = newW;
+      ro.disconnect();
+      container.style.width = '';
+      render();
+    }
+  });
+  ro.observe(parent);
+}

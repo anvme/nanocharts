@@ -1,6 +1,6 @@
 {
   "name": "@anvme/nanocharts",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lightweight SVG+HTML hybrid charts (line + bar + pie). Zero dependencies, typed.",
   "type": "module",
   "main": "./dist/index.cjs",
