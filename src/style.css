@@ -155,6 +155,28 @@ path.chart-indicator {
     --chart-zero-line: #555d66;
   }
   .chart-tick-y, .chart-tick-x { background: #1a1d20; }
+
+  /* ── Explicit light override: site forces light while OS is dark ── */
+  [data-bs-theme="light"] .chart,
+  .light .chart,
+  .chart-light {
+    --chart-bg: #fff;
+    --chart-grid: #e0e0e0;
+    --chart-text: #666;
+    --chart-title: #333;
+    --chart-indicator-stroke: #fff;
+    --chart-indicator-bar-fill: rgba(255,255,255,0.3);
+    --chart-indicator-bar-stroke: #333;
+    --chart-tooltip-bg: rgba(0, 0, 0, 0.8);
+    --chart-tooltip-color: #fff;
+    --chart-zero-line: #999;
+  }
+  [data-bs-theme="light"] .chart-tick-y,
+  [data-bs-theme="light"] .chart-tick-x,
+  .light .chart-tick-y,
+  .light .chart-tick-x,
+  .chart-light .chart-tick-y,
+  .chart-light .chart-tick-x { background: #fff; }
 }
 
 /* ── Explicit dark: Bootstrap [data-bs-theme="dark"], Tailwind .dark, or .chart-dark ── */
