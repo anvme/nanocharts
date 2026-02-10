@@ -14,7 +14,6 @@
 
   contain: strict;
   display: block;
-  background: var(--chart-bg);
   border-radius: 4px;
   max-width: 100%;
 }
