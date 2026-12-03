@@ -1,12 +1,16 @@
 # nanocharts
 
-Lightweight SVG+HTML hybrid charts. Zero dependencies, typed. Line, bar & pie.
+Lightweight SVG charts. Zero dependencies, typed. Line, bar & pie.
 
-- **~4.4 KB** brotli (JS ~3.7 KB + CSS ~0.7 KB), ~12 KB minified
+- **~6.3 KB** brotli (JS ~5.7 KB + CSS ~0.6 KB), ~16 KB minified
 - **< 0.5 ms** render time — `innerHTML` single-write, zero reflows
+- **Pure SVG, no inline styles** — labels and tooltip are SVG positioned with attributes, so charts work under a strict Content-Security-Policy
+- **Bootstrap-aware colours** — grid, labels and tooltip follow Bootstrap 6 / 5.3 tokens when present; series colours accept any CSS colour, `currentColor` or `var(--token)`
+- **Readable axes** — "nice" ticks (0, 10, 20…), locale-formatted numbers, category labels thinned automatically so they never overlap, padding sized to fit the labels
+- **Accessible** — a visually hidden data table with the numbers (or an `aria-label` when disabled)
 - **Zero dependencies**
 - **TypeScript** declarations included
-- **Dark mode** via `prefers-color-scheme`, Bootstrap, Tailwind, or standalone
+- **Dark mode** via Bootstrap tokens, `prefers-color-scheme`, Tailwind `.dark`, or standalone
 - **CSS custom properties** for full theming control
 - **Int16Array/Float64Array** typed arrays for cache-friendly math
 - **Lazy hover** — tooltip & indicator DOM created only on first interaction
@@ -27,8 +31,8 @@ import '@anvme/nanocharts/style.css';
 ### CDN
 
 ```html
-<link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.3/dist/style.min.css" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.0.3/dist/nanocharts.min.global.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.min.global.js"></script>
 ```
 
 ## Usage
@@ -66,7 +70,24 @@ NanoPieChart('chart', {
 
 ## API
 
-### NanoLineChart(containerId, config)
+`target` is a container id or an `HTMLElement`. Calling a chart again on the same container replaces it (listeners and the resize observer are not duplicated).
+
+### Shared options (line & bar)
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `locale` | `string` | browser | Locale for tick, tooltip and table numbers |
+| `formatValue` | `(v) => string` | `Intl.NumberFormat` | Custom number format (overrides `locale`) |
+| `formatTooltip` | `(label, value, series) => string[]` | label + value | Tooltip lines; the first is bold when there are several |
+| `seriesLabels` | `string[]` | `Series N` | Series names (tooltip, data table) |
+| `ariaLabel` | `string` | `''` | Table caption, or the SVG `aria-label` when `table: false` |
+| `table` | `boolean` | `true` | Visually hidden data table |
+| `labelStep` | `number` | auto | Show every n-th category label |
+| `tickCount` | `number` | `5` | Approximate number of value ticks |
+| `fontSize` | `number` | `12` | Label and tooltip size in px (font family is inherited) |
+| `padding` | `Partial<Padding>` | auto | Sides left out are sized to fit the labels |
+
+### NanoLineChart(target, config)
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -86,7 +107,7 @@ NanoPieChart('chart', {
 | `gridDashed` | `boolean` | `false` | Dashed grid lines |
 | `hover` | `boolean` | `true` | Enable hover tooltip |
 
-### NanoBarChart(containerId, config)
+### NanoBarChart(target, config)
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -100,12 +121,13 @@ NanoPieChart('chart', {
 | `stacked` | `boolean` | `false` | Stack series |
 | `horizontal` | `boolean` | `false` | Horizontal bars |
 | `barGap` | `number` | `0.2` | Gap between groups (0-1) |
+| `barRadius` | `number` | `0` | Rounded outer end of each bar, px |
 | `showTicks` | `boolean` | `true` | Show tick labels |
 | `showGrid` | `boolean` | `true` | Show grid lines |
 | `gridDashed` | `boolean` | `false` | Dashed grid lines |
 | `hover` | `boolean` | `true` | Enable hover tooltip |
 
-### NanoPieChart(containerId, config)
+### NanoPieChart(target, config)
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -116,8 +138,24 @@ NanoPieChart('chart', {
 | `height` | `number` | = width | Chart height in px |
 | `donut` | `boolean` | `false` | Donut mode |
 | `donutWidth` | `number` | `60` | Ring thickness in px |
+| `locale`, `formatValue`, `ariaLabel`, `table`, `fontSize` | | | As for line & bar |
+| `formatTooltip` | `(label, value, percent) => string[]` | label + value (%) | Tooltip lines |
 | `showLabels` | `boolean` | `true` | Show labels outside slices |
 | `hover` | `boolean` | `true` | Enable hover tooltip |
+
+## Theming
+
+Charts read CSS custom properties, which default to Bootstrap tokens when the page has them:
+
+| Property | Used for |
+|---|---|
+| `--chart-1` … `--chart-8` | Default series colours |
+| `--chart-grid`, `--chart-zero-line` | Grid and zero line |
+| `--chart-text`, `--chart-title` | Tick labels, axis titles |
+| `--chart-tooltip-bg`, `--chart-tooltip-color` | Tooltip |
+| `--chart-indicator-bar-fill` | Hovered bar overlay |
+
+To colour a single-series chart with a Bootstrap utility, pass `colors: ['currentColor']` and put e.g. `class="fg-primary"` (Bootstrap 6) or `text-primary` (5.3) on the container.
 
 ## Dark Mode
 
