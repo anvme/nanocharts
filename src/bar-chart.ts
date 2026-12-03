@@ -1,9 +1,12 @@
-import { Padding, SVG_NS, attachHoverListeners, observeResize } from './shared';
+import {
+  AxisOptions, PALETTE, Padding, SVG_NS, allIntegers, attachHoverListeners, dataTable, labelStep, maxWidth,
+  niceTicks, numberFormatter, observeResize, resetContainer, resolveContainer, svgOpen, svgText, svgTooltip, textMeasurer
+} from './shared';
 
 /**
  * Configuration for a bar chart instance.
  */
-export interface BarChartConfig {
+export interface BarChartConfig extends AxisOptions {
   /** Array of data series. Each inner array is one series of numeric values. */
   data: number[][];
   /** Category labels. Must match the length of each data series. */
@@ -12,7 +15,7 @@ export interface BarChartConfig {
   xLabel?: string;
   /** Y-axis title. */
   yLabel?: string;
-  /** Colors for each series. Defaults to Thruscan brand palette. */
+  /** Colors for each series: any CSS colour, `currentColor` or `var(--token)`. Defaults to `--chart-1`… */
   colors?: string[];
   /** Chart width in pixels. Defaults to container's clientWidth or 600. */
   width?: number;
@@ -24,6 +27,8 @@ export interface BarChartConfig {
   horizontal?: boolean;
   /** Gap between bar groups as fraction of group width (0–1). Default 0.2. */
   barGap?: number;
+  /** Corner radius of the bar's outer end (the end away from the baseline), px. Default 0. */
+  barRadius?: number;
   /** Show tick labels. Default true. */
   showTicks?: boolean;
   /** Show grid lines. Default true. */
@@ -32,343 +37,299 @@ export interface BarChartConfig {
   gridDashed?: boolean;
   /** Enable hover tooltip + indicator. Default true. */
   hover?: boolean;
-  /** Chart padding {top, right, bottom, left}. Default {top:20, right:30, bottom:50, left:60} (left:80 for horizontal). */
+  /** Chart padding {top, right, bottom, left}. Sides left out are sized automatically to fit the labels. */
   padding?: Partial<Padding>;
 }
 
+/** Bar outline: a rect, or a path with the outer end rounded. */
+function barShape(x: number, y: number, w: number, h: number, r: number, end: 'top' | 'bottom' | 'left' | 'right'): string {
+  var vertical = end === 'top' || end === 'bottom';
+  r = Math.min(r, vertical ? w / 2 : h / 2, vertical ? h : w);
+  if (r <= 0) return 'M' + x + ',' + y + 'h' + w + 'v' + h + 'h' + (-w) + 'Z';
+  if (end === 'top')
+    return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'a' + r + ',' + r + ' 0 0 1 ' + r + ',' + (-r) + 'h' + (w - 2 * r) +
+      'a' + r + ',' + r + ' 0 0 1 ' + r + ',' + r + 'V' + (y + h) + 'Z';
+  if (end === 'bottom')
+    return 'M' + x + ',' + y + 'V' + (y + h - r) + 'a' + r + ',' + r + ' 0 0 0 ' + r + ',' + r + 'h' + (w - 2 * r) +
+      'a' + r + ',' + r + ' 0 0 0 ' + r + ',' + (-r) + 'V' + y + 'Z';
+  if (end === 'right')
+    return 'M' + x + ',' + y + 'H' + (x + w - r) + 'a' + r + ',' + r + ' 0 0 1 ' + r + ',' + r + 'V' + (y + h - r) +
+      'a' + r + ',' + r + ' 0 0 1 ' + (-r) + ',' + r + 'H' + x + 'Z';
+  return 'M' + (x + w) + ',' + y + 'H' + (x + r) + 'a' + r + ',' + r + ' 0 0 0 ' + (-r) + ',' + r + 'V' + (y + h - r) +
+    'a' + r + ',' + r + ' 0 0 0 ' + r + ',' + r + 'H' + (x + w) + 'Z';
+}
 
 /**
- * Creates a high-performance SVG+HTML hybrid bar chart inside the specified container.
+ * Creates a high-performance SVG bar chart inside the specified container (id or element).
+ * Everything — bars, labels, tooltip — is SVG positioned with attributes: no inline styles.
  */
-export function NanoBarChart(containerId: string, config: BarChartConfig): void {
+export function NanoBarChart(target: string | HTMLElement, config: BarChartConfig): void {
   var data = config.data;
   var labels = config.labels;
   var xLabel = config.xLabel || '';
   var yLabel = config.yLabel || '';
-  var colors = config.colors || ['#215CAF', '#007894', '#00C9A7', '#DE4437', '#F69C3D'];
+  var colors = config.colors || PALETTE;
   var stacked = config.stacked === true;
   var horizontal = config.horizontal === true;
   var showTicks = config.showTicks !== false;
   var showGrid = config.showGrid !== false;
   var gridDashed = config.gridDashed === true;
   var hoverEnabled = config.hover !== false;
+  var withTable = config.table !== false;
   var barGap = config.barGap !== undefined ? config.barGap : 0.2;
-  var dp = config.padding || {};
-  var padding: Padding = { top: dp.top || 0, right: dp.right || 0, bottom: dp.bottom || 0, left: dp.left || 0 };
+  var radius = config.barRadius || 0;
+  var fontSize = config.fontSize || 12;
+  var fmt = numberFormatter(config.locale, config.formatValue);
 
-  var container = document.getElementById(containerId)!;
+  var container = resolveContainer(target);
   if (!container || !data.length || !data[0].length) return;
+  resetContainer(container);
+  var measure = textMeasurer(container, fontSize);
   var chartWidth = config.width || container.clientWidth || 600;
   var chartHeight = config.height || 350;
+
+  var seriesCount = data.length;
+  var catCount = labels.length;
+  var si: number, ci: number, val: number, ti: number, idx: number;
+  var seriesNames: string[] = [];
+  for (si = 0; si < seriesCount; si++)
+    seriesNames.push((config.seriesLabels && config.seriesLabels[si]) || (seriesCount > 1 ? 'Series ' + (si + 1) : yLabel || 'Value'));
+
+  // ── Phase 1: Pure math (zero DOM) ──
+
+  var minVal = 0, maxVal = 0;
+  for (ci = 0; ci < catCount; ci++) {
+    var posSum = 0, negSum = 0;
+    for (si = 0; si < seriesCount; si++) {
+      val = data[si][ci];
+      if (stacked) { if (val >= 0) posSum += val; else negSum += val; }
+      else { if (val > maxVal) maxVal = val; if (val < minVal) minVal = val; }
+    }
+    if (stacked) { if (posSum > maxVal) maxVal = posSum; if (negSum < minVal) minVal = negSum; }
+  }
+
+  // Nice, locale-formatted value ticks
+  var ticks = niceTicks(minVal, maxVal, config.tickCount || 5, allIntegers(data));
+  var tickCount = ticks.length;
+  minVal = ticks[0];
+  maxVal = ticks[tickCount - 1];
+  var range = maxVal - minVal || 1;
+  var tickLabels: string[] = [];
+  for (ti = 0; ti < tickCount; ti++) tickLabels.push(fmt(ticks[ti]));
+
+  // Auto padding: room for the labels that are actually drawn
+  var dp = config.padding || {};
+  var titleRoom = fontSize + 8;
+  var auto: Padding = horizontal
+    ? {
+      top: 4 + (yLabel ? titleRoom : 0),
+      right: showTicks ? Math.ceil(measure(tickLabels[tickCount - 1]) / 2) + 2 : 4,
+      bottom: (showTicks ? fontSize + 12 : 4) + (xLabel ? titleRoom : 0),
+      left: showTicks ? maxWidth(labels, measure) + 10 : 4
+    }
+    : {
+      top: (showTicks ? Math.ceil(fontSize / 2) + 2 : 4) + (yLabel ? titleRoom : 0),
+      right: 2,
+      bottom: (showTicks ? fontSize + 12 : 4) + (xLabel ? titleRoom : 0),
+      left: showTicks ? maxWidth(tickLabels, measure) + 8 : 2
+    };
+  var padding: Padding = {
+    top: dp.top !== undefined ? dp.top : auto.top,
+    right: dp.right !== undefined ? dp.right : auto.right,
+    bottom: dp.bottom !== undefined ? dp.bottom : auto.bottom,
+    left: dp.left !== undefined ? dp.left : auto.left
+  };
   var plotWidth = chartWidth - padding.left - padding.right;
   var plotHeight = chartHeight - padding.top - padding.bottom;
   var plotBottom = padding.top + plotHeight;
 
-  var seriesCount = data.length;
-  var catCount = labels.length;
-  var si: number, ci: number, val: number, ti: number;
-
-  // ── Phase 1: Pure math (zero DOM) ──
-
-  // Find min/max
-  var minVal: number, maxVal: number;
-  if (stacked) {
-    minVal = 0;
-    maxVal = 0;
-    for (ci = 0; ci < catCount; ci++) {
-      var colSum = 0;
-      for (si = 0; si < seriesCount; si++) {
-        colSum += data[si][ci];
-        if (data[si][ci] < minVal) minVal = data[si][ci];
-      }
-      if (colSum > maxVal) maxVal = colSum;
-    }
-  } else {
-    minVal = maxVal = data[0][0];
-    for (si = 0; si < seriesCount; si++)
-      for (ci = 0; ci < catCount; ci++) {
-        val = data[si][ci];
-        if (val < minVal) minVal = val;
-        if (val > maxVal) maxVal = val;
-      }
-  }
-
-  if (minVal > 0) minVal = 0;
-  if (maxVal < 0) maxVal = 0;
-
-  var range = maxVal - minVal || 1;
-  maxVal += range * 0.05;
-  range = maxVal - minVal;
-
-  // Grid tick positions + labels
-  var tickCount = 6;
-  var tickStep = range / (tickCount - 1);
   var gridPositions = new Int16Array(tickCount);
-  var gridLabels = new Array<string>(tickCount);
-
   var totalBars = seriesCount * catCount;
   var barX = new Int16Array(totalBars);
   var barY = new Int16Array(totalBars);
   var barW = new Int16Array(totalBars);
   var barH = new Int16Array(totalBars);
-  var groupSize: number;
-  var zeroY = 0;
+  var groupSize = (horizontal ? plotHeight : plotWidth) / catCount;
+  var bandStart = (groupSize * barGap) / 2;
+  var bandWidth = groupSize * (1 - barGap);
+  var single = stacked ? bandWidth : bandWidth / seriesCount;
 
-  if (horizontal) {
-    // ── Horizontal: categories on Y, values on X ──
-    groupSize = plotHeight / catCount;
-    var zeroX = (padding.left + ((0 - minVal) / range) * plotWidth) | 0;
+  // value → pixel along the value axis
+  function vpos(v: number): number {
+    return horizontal
+      ? (padding.left + ((v - minVal) / range) * plotWidth)
+      : (padding.top + plotHeight - ((v - minVal) / range) * plotHeight);
+  }
+  var zero = Math.round(vpos(0));
+  for (ti = 0; ti < tickCount; ti++) gridPositions[ti] = Math.round(vpos(ticks[ti]));
 
-    for (ti = 0; ti < tickCount; ti++) {
-      var tickVal = minVal + ti * tickStep;
-      gridPositions[ti] = (padding.left + ((tickVal - minVal) / range) * plotWidth) | 0;
-      gridLabels[ti] = tickVal % 1 === 0 ? tickVal.toString() : tickVal.toFixed(1);
-    }
-
-    var hBarHeight = ((groupSize * (1 - barGap)) / seriesCount) | 0;
-    var hGroupStart = ((groupSize - hBarHeight * seriesCount) / 2) | 0;
-
-    for (si = 0; si < seriesCount; si++)
-      for (ci = 0; ci < catCount; ci++) {
-        var idx = si * catCount + ci;
-        val = data[si][ci];
-        var valX = (padding.left + ((val - minVal) / range) * plotWidth) | 0;
-
-        barY[idx] = (padding.top + ci * groupSize + hGroupStart + si * hBarHeight) | 0;
-        barH[idx] = hBarHeight;
-
-        if (val >= 0) {
-          barX[idx] = zeroX;
-          barW[idx] = (valX - zeroX || 1) as number;
-        } else {
-          barX[idx] = valX;
-          barW[idx] = (zeroX - valX || 1) as number;
-        }
+  for (ci = 0; ci < catCount; ci++) {
+    var posCum = 0, negCum = 0;
+    for (si = 0; si < seriesCount; si++) {
+      idx = si * catCount + ci;
+      val = data[si][ci];
+      var from = 0, to = val;
+      if (stacked) {
+        if (val >= 0) { from = posCum; posCum += val; to = posCum; }
+        else { from = negCum; negCum += val; to = negCum; }
       }
-  } else {
-    // ── Vertical: categories on X, values on Y ──
-    groupSize = plotWidth / catCount;
-
-    zeroY = (padding.top + plotHeight - ((0 - minVal) / range) * plotHeight) | 0;
-
-    for (ti = 0; ti < tickCount; ti++) {
-      var tickVal = minVal + ti * tickStep;
-      gridPositions[ti] = (padding.top + plotHeight - ((tickVal - minVal) / range) * plotHeight) | 0;
-      gridLabels[ti] = tickVal % 1 === 0 ? tickVal.toString() : tickVal.toFixed(1);
-    }
-
-    if (stacked) {
-      var stackBarWidth = (groupSize * (1 - barGap)) | 0;
-      var stackBarOffset = ((groupSize - stackBarWidth) / 2) | 0;
-
-      for (ci = 0; ci < catCount; ci++) {
-        var cumPos = 0;
-        for (si = 0; si < seriesCount; si++) {
-          var idx = si * catCount + ci;
-          val = data[si][ci];
-          var baseY = (padding.top + plotHeight - ((cumPos - minVal) / range) * plotHeight) | 0;
-          var topY = (padding.top + plotHeight - ((cumPos + val - minVal) / range) * plotHeight) | 0;
-          cumPos += val;
-
-          barX[idx] = (padding.left + ci * groupSize + stackBarOffset) | 0;
-          barY[idx] = Math.min(baseY, topY);
-          barW[idx] = stackBarWidth;
-          barH[idx] = (Math.abs(topY - baseY) || 1) as number;
-        }
+      var p1 = Math.round(vpos(from)), p2 = Math.round(vpos(to));
+      // Band position: categories run along the other axis; 1px surface gap between grouped bars
+      var start = Math.round((horizontal ? padding.top : padding.left) + ci * groupSize + bandStart + (stacked ? 0 : si * single));
+      var thick = Math.max(1, Math.round(single) - (stacked || seriesCount === 1 ? 0 : 1));
+      if (horizontal) {
+        barY[idx] = start; barH[idx] = thick;
+        barX[idx] = Math.min(p1, p2); barW[idx] = Math.abs(p2 - p1);
+      } else {
+        barX[idx] = start; barW[idx] = thick;
+        barY[idx] = Math.min(p1, p2); barH[idx] = Math.abs(p2 - p1);
       }
-    } else {
-      var singleBarWidth = ((groupSize * (1 - barGap)) / seriesCount) | 0;
-      var groupBarStart = ((groupSize - singleBarWidth * seriesCount) / 2) | 0;
-
-      for (si = 0; si < seriesCount; si++)
-        for (ci = 0; ci < catCount; ci++) {
-          var idx = si * catCount + ci;
-          val = data[si][ci];
-          var topY = (padding.top + plotHeight - ((val - minVal) / range) * plotHeight) | 0;
-
-          barX[idx] = (padding.left + ci * groupSize + groupBarStart + si * singleBarWidth) | 0;
-          barW[idx] = singleBarWidth;
-
-          if (val >= 0) {
-            barY[idx] = topY;
-            barH[idx] = (zeroY - topY || 1) as number;
-          } else {
-            barY[idx] = zeroY;
-            barH[idx] = (topY - zeroY || 1) as number;
-          }
-        }
     }
   }
 
-  // ── Phase 2: Build SVG string ──
-  var svgMarkup = '<svg xmlns="http://www.w3.org/2000/svg" width="' + chartWidth + '" height="' + chartHeight + '" viewBox="0 0 ' + chartWidth + ' ' + chartHeight + '" class="chart">';
+  // Outer end of a bar (the end that gets the radius)
+  function endOf(i: number): 'top' | 'bottom' | 'left' | 'right' {
+    var v = data[(i / catCount) | 0][i % catCount];
+    return horizontal ? (v < 0 ? 'left' : 'right') : (v < 0 ? 'bottom' : 'top');
+  }
+  // In a stack only the last segment gets rounded
+  function radiusOf(i: number): number {
+    return stacked && ((i / catCount) | 0) !== seriesCount - 1 ? 0 : radius;
+  }
 
-  // Grid
+  // ── Phase 2: Build SVG string ──
+  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || '', withTable);
+
   if (showGrid) {
     var gridPath = '';
-    if (horizontal) {
-      for (ti = 0; ti < tickCount; ti++)
-        gridPath += 'M' + gridPositions[ti] + ',' + padding.top + 'V' + plotBottom;
-    } else {
-      for (ti = 0; ti < tickCount; ti++)
-        gridPath += 'M' + padding.left + ',' + gridPositions[ti] + 'H' + (padding.left + plotWidth);
-    }
+    for (ti = 0; ti < tickCount; ti++)
+      gridPath += horizontal
+        ? 'M' + gridPositions[ti] + ',' + padding.top + 'V' + plotBottom
+        : 'M' + padding.left + ',' + gridPositions[ti] + 'H' + (padding.left + plotWidth);
     svgMarkup += '<path d="' + gridPath + '" class="chart-grid"' + (gridDashed ? ' stroke-dasharray="3 4"' : '') + '/>';
   }
 
   // Zero line (if bi-polar)
-  if (minVal < 0) {
-    if (horizontal) {
-      var zx = (padding.left + ((0 - minVal) / range) * plotWidth) | 0;
-      svgMarkup += '<line x1="' + zx + '" y1="' + padding.top + '" x2="' + zx + '" y2="' + plotBottom +
-        '" stroke="#999" stroke-width="1" shape-rendering="crispEdges"/>';
-    } else {
-      svgMarkup += '<line x1="' + padding.left + '" y1="' + zeroY + '" x2="' + (padding.left + plotWidth) + '" y2="' + zeroY +
-        '" stroke="#999" stroke-width="1" shape-rendering="crispEdges"/>';
-    }
-  }
+  if (minVal < 0)
+    svgMarkup += horizontal
+      ? '<path d="M' + zero + ',' + padding.top + 'V' + plotBottom + '" class="chart-zero"/>'
+      : '<path d="M' + padding.left + ',' + zero + 'H' + (padding.left + plotWidth) + '" class="chart-zero"/>';
 
-  // Bars
+  // Bars (zero-length bars are not drawn; hover still reports them)
   for (si = 0; si < seriesCount; si++) {
     var color = colors[si % colors.length];
     for (ci = 0; ci < catCount; ci++) {
-      var idx = si * catCount + ci;
-      svgMarkup += '<rect x="' + barX[idx] + '" y="' + barY[idx] + '" width="' + barW[idx] + '" height="' + barH[idx] +
-        '" fill="' + color + '" class="chart-bar"/>';
+      idx = si * catCount + ci;
+      if (!(horizontal ? barW[idx] : barH[idx])) continue;
+      var r = radiusOf(idx);
+      svgMarkup += r
+        ? '<path d="' + barShape(barX[idx], barY[idx], barW[idx], barH[idx], r, endOf(idx)) + '" fill="' + color + '" class="chart-bar chart-bar-round"/>'
+        : '<rect x="' + barX[idx] + '" y="' + barY[idx] + '" width="' + barW[idx] + '" height="' + barH[idx] + '" fill="' + color + '" class="chart-bar"/>';
     }
   }
+
+  // ── Phase 3: Labels (SVG text) ──
+  if (showTicks) {
+    // Horizontal: labels are stacked rows, so only their height matters
+    var step = labelStep(labels, groupSize, horizontal ? function () { return fontSize; } : measure, config.labelStep);
+    if (horizontal) {
+      for (ti = 0; ti < tickCount; ti++)
+        svgMarkup += svgText(gridPositions[ti], plotBottom + 8, 'chart-tick', 'middle', tickLabels[ti], '0.71em');
+      for (ci = 0; ci < catCount; ci += step)
+        svgMarkup += svgText(padding.left - 6, Math.round(padding.top + ci * groupSize + groupSize / 2), 'chart-tick', 'end', labels[ci], '0.32em');
+    } else {
+      for (ti = 0; ti < tickCount; ti++)
+        svgMarkup += svgText(padding.left - 6, gridPositions[ti], 'chart-tick', 'end', tickLabels[ti], '0.32em');
+      for (ci = 0; ci < catCount; ci += step) {
+        var cx = Math.round(padding.left + ci * groupSize + groupSize / 2);
+        var half = measure(labels[ci]) / 2;
+        // keep edge labels inside the chart
+        var anchor = cx - half < 0 ? 'start' : cx + half > chartWidth ? 'end' : 'middle';
+        var lx = anchor === 'start' ? Math.max(0, cx - groupSize / 2) : anchor === 'end' ? chartWidth : cx;
+        svgMarkup += svgText(Math.round(lx), plotBottom + 8, 'chart-tick', anchor, labels[ci], '0.71em');
+      }
+    }
+  }
+  if (xLabel) svgMarkup += svgText(Math.round(padding.left + plotWidth / 2), chartHeight - 4, 'chart-title', 'middle', xLabel);
+  if (yLabel) svgMarkup += svgText(0, fontSize, 'chart-title', 'start', yLabel);
 
   svgMarkup += '</svg>';
 
-  // ── Phase 3: Build HTML label overlay ──
-  var labelMarkup = '<div class="chart-labels">';
-
-  if (showTicks) {
-    if (horizontal) {
-      // Value tick labels on X-axis (bottom)
-      for (ti = 0; ti < tickCount; ti++)
-        labelMarkup += '<span class="chart-tick-x" style="left:' + gridPositions[ti] + 'px;top:' + (plotBottom + 6) + 'px">' + gridLabels[ti] + '</span>';
-
-      // Category labels on Y-axis (left, centered on each group)
-      for (ci = 0; ci < catCount; ci++) {
-        var centerY = (padding.top + ci * groupSize + groupSize / 2) | 0;
-        labelMarkup += '<span class="chart-tick-y" style="left:' + (padding.left - 4) + 'px;top:' + (centerY - 1) + 'px">' + labels[ci] + '</span>';
-      }
-    } else {
-      // Value tick labels on Y-axis
-      for (ti = 0; ti < tickCount; ti++)
-        labelMarkup += '<span class="chart-tick-y" style="left:' + (padding.left - 4) + 'px;top:' + (gridPositions[ti] - 1) + 'px">' + gridLabels[ti] + '</span>';
-
-      // Category labels on X-axis (bottom)
-      for (ci = 0; ci < catCount; ci++) {
-        var centerX = (padding.left + ci * groupSize + groupSize / 2) | 0;
-        labelMarkup += '<span class="chart-tick-x" style="left:' + centerX + 'px;top:' + (plotBottom + 6) + 'px">' + labels[ci] + '</span>';
-      }
+  // ── Phase 4: Single innerHTML write (+ hidden data table) ──
+  var table = '';
+  if (withTable) {
+    var rows: string[][] = [];
+    for (ci = 0; ci < catCount; ci++) {
+      var row = [labels[ci]];
+      for (si = 0; si < seriesCount; si++) row.push(fmt(data[si][ci]));
+      rows.push(row);
     }
+    table = dataTable(config.ariaLabel || '', [xLabel].concat(seriesNames), rows);
   }
-
-  // Axis titles
-  if (xLabel)
-    labelMarkup += '<span class="chart-title" style="left:' + (padding.left + (plotWidth >> 1)) + 'px;top:' + (chartHeight - 10) + 'px">' + xLabel + '</span>';
-  if (yLabel)
-    labelMarkup += '<span class="chart-title" style="left:4px;top:' + (padding.top - 14) + 'px;transform:none;text-align:left">' + yLabel + '</span>';
-
-  labelMarkup += '</div>';
-
-  // ── Phase 4: Single innerHTML write ──
-  container.style.cssText = 'position:relative;width:' + chartWidth + 'px;height:' + chartHeight + 'px';
-  container.innerHTML = svgMarkup + labelMarkup;
+  container.innerHTML = svgMarkup + table;
 
   // ── Phase 5: Auto-resize ──
   if (!config.width) {
-    observeResize(container, function () { NanoBarChart(containerId, config); });
+    observeResize(container, function () { NanoBarChart(container!, config); });
   }
 
   // ── Phase 6: Lazy hover ──
   if (!hoverEnabled) return;
 
   var svgEl = container.firstChild as SVGSVGElement;
-  var highlight: SVGRectElement | null = null;
-  var tooltip: HTMLDivElement | null = null;
+  var highlight: SVGPathElement | null = null;
+  var tip = svgTooltip(svgEl, chartWidth, chartHeight, fontSize, measure);
 
-  function ensureHover() {
-    if (!highlight) {
-      highlight = document.createElementNS(SVG_NS, 'rect') as SVGRectElement;
-      highlight.setAttribute('class', 'chart-indicator');
-      highlight.setAttribute('fill', 'rgba(255,255,255,0.3)');
-      highlight.setAttribute('stroke', '#333');
-      highlight.setAttribute('stroke-width', '1');
-      highlight.style.display = 'none';
-      svgEl.appendChild(highlight);
-    }
-    if (!tooltip) {
-      tooltip = document.createElement('div') as HTMLDivElement;
-      tooltip.className = 'chart-tooltip';
-      container.appendChild(tooltip);
-    }
+  function hide() {
+    if (highlight) highlight.setAttribute('display', 'none');
+    tip.hide();
   }
 
   attachHoverListeners(container, svgEl,
     function (mx, my) {
-      if (mx < padding.left || mx > padding.left + plotWidth || my < padding.top || my > plotBottom) {
-        if (highlight) highlight.style.display = 'none';
-        if (tooltip) tooltip.style.opacity = '0';
-        return;
-      }
+      if (mx < padding.left || mx > padding.left + plotWidth || my < padding.top || my > plotBottom) return hide();
 
       // Snap to category, then find nearest bar by distance to center
-      var nearCat: number;
-      if (horizontal) {
-        nearCat = ((my - padding.top) / groupSize) | 0;
-      } else {
-        nearCat = ((mx - padding.left) / groupSize) | 0;
-      }
+      var nearCat = (((horizontal ? my - padding.top : mx - padding.left) / groupSize) | 0);
       if (nearCat >= catCount) nearCat = catCount - 1;
       if (nearCat < 0) nearCat = 0;
 
-      var bestIdx = -1;
-      var bestDist = Infinity;
+      var bestIdx = -1, bestDist = Infinity;
       for (si = 0; si < seriesCount; si++) {
-        var idx = si * catCount + nearCat;
-        var cx = barX[idx] + (barW[idx] >> 1);
-        var cy = barY[idx] + (barH[idx] >> 1);
-        var dx = mx - cx, dy = my - cy;
+        var i = si * catCount + nearCat;
+        var dx = mx - (barX[i] + (barW[i] >> 1)), dy = my - (barY[i] + (barH[i] >> 1));
         var dist = dx * dx + dy * dy;
-        if (dist < bestDist) { bestDist = dist; bestIdx = idx; }
+        if (dist < bestDist) { bestDist = dist; bestIdx = i; }
       }
-
       if (bestIdx === -1) return;
-
-      ensureHover();
 
       var bsi = (bestIdx / catCount) | 0;
       var bci = bestIdx % catCount;
+      var v = data[bsi][bci];
+      var hasBar = horizontal ? barW[bestIdx] > 0 : barH[bestIdx] > 0;
 
-      highlight!.setAttribute('x', '' + barX[bestIdx]);
-      highlight!.setAttribute('y', '' + barY[bestIdx]);
-      highlight!.setAttribute('width', '' + barW[bestIdx]);
-      highlight!.setAttribute('height', '' + barH[bestIdx]);
-      highlight!.setAttribute('stroke', colors[bsi % colors.length]);
-      highlight!.style.display = '';
-
-      var tipX: number, tipY: number;
-      if (horizontal) {
-        tipX = barX[bestIdx] + barW[bestIdx];
-        tipY = barY[bestIdx] + (barH[bestIdx] >> 1);
-        tooltip!.style.transform = 'translate(' + (tipX + 8) + 'px,' + tipY + 'px) translate(0,-50%)';
+      if (!highlight) {
+        highlight = document.createElementNS(SVG_NS, 'path') as SVGPathElement;
+        highlight.setAttribute('class', 'chart-indicator');
+        svgEl.appendChild(highlight);
+      }
+      if (hasBar) {
+        highlight.setAttribute('d', barShape(barX[bestIdx], barY[bestIdx], barW[bestIdx], barH[bestIdx], radiusOf(bestIdx), endOf(bestIdx)));
+        highlight.removeAttribute('display');
       } else {
-        tipX = barX[bestIdx] + (barW[bestIdx] >> 1);
-        tipY = barY[bestIdx];
-        tooltip!.style.transform = 'translate(' + tipX + 'px,' + (tipY - 10) + 'px) translate(-50%,-100%)';
+        highlight.setAttribute('display', 'none');
       }
 
-      tooltip!.innerHTML = (seriesCount > 1 ? '<b>Series ' + (bsi + 1) + '</b><br>' : '') +
-        labels[bci] + ': ' + data[bsi][bci];
-      tooltip!.style.opacity = '1';
+      var lines = config.formatTooltip
+        ? config.formatTooltip(labels[bci], v, bsi)
+        : [labels[bci], (seriesCount > 1 || config.seriesLabels ? seriesNames[bsi] + ': ' : '') + fmt(v)];
+
+      if (horizontal) {
+        tip.show(lines, v < 0 ? barX[bestIdx] : barX[bestIdx] + barW[bestIdx], barY[bestIdx] + (barH[bestIdx] >> 1), 'right');
+      } else {
+        tip.show(lines, barX[bestIdx] + (barW[bestIdx] >> 1), barY[bestIdx], 'above');
+      }
     },
-    function () {
-      if (highlight) highlight.style.display = 'none';
-      if (tooltip) tooltip.style.opacity = '0';
-    }
+    hide
   );
 }
