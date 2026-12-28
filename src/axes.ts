@@ -115,7 +115,9 @@ export function finish(series: Series, config: XYConfig, axis: ValueAxis, plot: 
   marks: string, categoryLabels: string, hover: (svg: SVGSVGElement) => HoverHandlers): Drawing {
   var withTable = useTable(config.table, series.count);
   var grid = '', values = '';
-  var every = horizontal ? valueStep(axis.labels, positions, series.measure) : 1;
+  var every = horizontal
+    ? valueStep(axis.labels, positions, series.measure)
+    : Math.max(1, Math.ceil(series.fontSize / Math.abs(positions[1] - positions[0]))); // very low charts
   for (var t = 0; t < positions.length; t++) {
     var at = positions[t];
     grid += horizontal ? 'M' + at + ',' + plot.top + 'V' + plot.bottom : 'M' + plot.left + ',' + at + 'H' + plot.right;

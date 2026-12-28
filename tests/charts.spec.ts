@@ -1267,3 +1267,41 @@ test.describe('tight spaces, continued', () => {
     expect((await tooltip(chart))[1]).toMatch(/1,234,567,890\.12$/);
   });
 });
+
+test('bars thinner than a pixel: hover reports the one drawn on top', async ({ chart }) => {
+  const wrong = await chart.evaluate(async () => {
+    const n = 240;
+    // Mouse events have whole pixels; a chart at a half-pixel offset still sees positions like 3.5
+    document.getElementById('p')!.style.marginLeft = '0.5px';
+    window.NanoBarChart('c', { width: 320, showTicks: false, data: [Array(n).fill(25), Array(n).fill(100)], labels: Array.from({ length: n }, (_, i) => 'D' + (i + 1)), formatValue: String });
+    const bars = [...document.querySelectorAll('.chart-bar')].map(b => ['x', 'y', 'width', 'height'].map(a => Number(b.getAttribute(a))));
+    const out: string[] = [];
+    let checked = 0;
+    for (let x = 3.5; x < 316; x += 4) for (const y of [100, 300]) {
+      let top = -1;
+      bars.forEach(([bx, by, w, h], i) => { if (x >= bx && x < bx + w && y >= by && y < by + h) top = i; });
+      if (top < 0) continue;
+      checked++;
+      document.getElementById('c')!.dispatchEvent(new MouseEvent('mousemove', { clientX: x + 0.5, clientY: y }));
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const text = [...document.querySelectorAll('.chart-tooltip:not([display]) tspan')].map(t => t.textContent).join('/');
+      const expected = `D${top % n + 1}/Series ${Math.floor(top / n) + 1}: ${top < n ? 25 : 100}`;
+      if (text !== expected) out.push(`${x},${y}: ${text} instead of ${expected}`);
+    }
+    if (checked < 100) out.push(`only ${checked} positions checked`);
+    return out;
+  });
+  expect(wrong).toEqual([]);
+});
+
+test('value labels of a very low chart do not overlap', async ({ chart }) => {
+  for (const type of ['Line', 'Bar']) for (const height of [60, 90, 350]) {
+    const ys = await chart.evaluate(({ type, height }) => {
+      window['Nano' + type + 'Chart']('c', { width: 320, height, yLabel: 'Sales', data: [[1, 30, 49]], labels: ['a', 'b', 'c'] });
+      return [...document.querySelectorAll('#c text[text-anchor=end]')].map(t => Number(t.getAttribute('y')));
+    }, { type, height });
+    const gaps = ys.slice(1).map((y, i) => ys[i] - y);
+    if (height > 60) expect(gaps.length, `${type} ${height}`).toBeGreaterThan(0);
+    for (const gap of gaps) expect(gap, `${type} ${height}`).toBeGreaterThanOrEqual(12);
+  }
+});

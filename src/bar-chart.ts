@@ -198,49 +198,34 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
       tip.hide();
     }
 
-    function inside(i: number, mx: number, my: number): boolean {
-      return mx >= barX[i] && mx < barX[i] + barW[i] && my >= barY[i] && my < barY[i] + barH[i];
-    }
-
-    /** Whether the pointer is inside one of the category's bars or, unless `exact`, above, below or beside it. */
-    function covers(category: number, mx: number, my: number, exact: boolean): boolean {
-      for (var s = 0; s < seriesCount; s++) {
-        var i = s * catCount + category;
-        if (exact ? inside(i, mx, my) : horizontal ? my >= barY[i] && my < barY[i] + barH[i] : mx >= barX[i] && mx < barX[i] + barW[i]) return true;
-      }
-      return false;
-    }
-
-    /** Bars are drawn on whole pixels, so one may reach into the space of the category next to it. */
-    function categoryAt(near: number, mx: number, my: number): number {
-      for (var pass = 0; pass < 2; pass++) {
-        if (covers(near, mx, my, !pass)) return near;
-        if (near > 0 && covers(near - 1, mx, my, !pass)) return near - 1;
-        if (near < catCount - 1 && covers(near + 1, mx, my, !pass)) return near + 1;
-      }
-      return near;
+    /** The top-most bar the pointer is inside of, or -1. Bars are drawn in index order, on whole pixels: narrow ones overlap. */
+    function barAt(near: number, mx: number, my: number): number {
+      var reach = 1 + Math.ceil(1 / groupSize), top = -1;
+      for (var s = 0; s < seriesCount; s++)
+        for (var c = Math.max(0, near - reach); c <= Math.min(catCount - 1, near + reach); c++) {
+          var i = s * catCount + c;
+          if (mx >= barX[i] && mx < barX[i] + barW[i] && my >= barY[i] && my < barY[i] + barH[i]) top = i;
+        }
+      return top;
     }
 
     function move(mx: number, my: number) {
       if (mx < plot.left || mx > plot.right || my < plot.top || my > plot.bottom) return hide();
 
-      // Snap to category, then to the bar under the pointer. Grouped bars sit side by side along the
-      // category axis; stacked ones follow each other along the value axis, so one axis is enough.
       var nearCat = (((horizontal ? my - plot.top : mx - plot.left) / groupSize) | 0);
       if (nearCat >= catCount) nearCat = catCount - 1;
       if (nearCat < 0) nearCat = 0;
-      nearCat = categoryAt(nearCat, mx, my);
 
       var alongY = horizontal !== stacked;
-      var bestIdx = -1, bestDist = Infinity;
-      for (si = 0; si < seriesCount; si++) {
+      var bestIdx = barAt(nearCat, mx, my), bestDist = Infinity;
+      // Not on a bar: the nearest one of the category. Grouped bars sit side by side along the category
+      // axis, stacked ones follow each other along the value axis, so one axis is enough.
+      for (si = bestIdx < 0 ? 0 : seriesCount; si < seriesCount; si++) {
         if (isNaN(data[si][nearCat])) continue;
         var i = si * catCount + nearCat;
         var pos = alongY ? my : mx, lo = alongY ? barY[i] : barX[i], hi = lo + (alongY ? barH[i] : barW[i]);
         var dist = Math.max(lo - pos, pos - hi, 0);
-        // The bar the pointer is inside of always wins; of two, the one drawn on top
-        if (inside(i, mx, my)) { bestDist = -1; bestIdx = i; }
-        else if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+        if (dist < bestDist) { bestDist = dist; bestIdx = i; }
       }
       if (bestIdx === -1) return hide(); // no value in any series
       if (bestIdx === last) return;
