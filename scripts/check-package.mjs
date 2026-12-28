@@ -1,5 +1,5 @@
 // Installs the packed package into an empty project and uses it the way consumers do.
-// Usage: node scripts/check-package.mjs <package.tgz> [path to a TypeScript package]
+// Usage: node scripts/check-package.mjs <package.tgz> [paths to TypeScript packages]
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [tarball, typescript] = process.argv.slice(2);
+const [tarball, ...typescript] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), 'nanocharts-'));
 writeFileSync(join(dir, 'package.json'), '{ "private": true, "type": "module" }');
 execFileSync('npm', ['install', '--no-audit', '--no-fund', resolve(tarball)], { cwd: dir, stdio: 'inherit', shell: process.platform === 'win32' });
@@ -41,11 +41,13 @@ for (const file of ['nanocharts.global.js', 'nanocharts.min.global.js']) {
   assert.deepEqual(Object.keys(window).sort(), charts, file);
 }
 
-if (typescript) {
+if (typescript.length) {
   writeFileSync(join(dir, 'use.ts'), `
 import { NanoLineChart, NanoPieChart, type ChartHandle, type LineChartConfig } from '@anvme/nanocharts';
 import * as min from '@anvme/nanocharts/min';
 import '@anvme/nanocharts/iife';
+import '@anvme/nanocharts/style.css';
+import '@anvme/nanocharts/style.min.css';
 const config: LineChartConfig = { data: [[1, null, undefined, 3]], labels: ['a', 'b', 'c', 'd'], formatTooltip: (l, v) => [l, v.toFixed(1)] };
 const chart: ChartHandle = NanoLineChart('c', config);
 chart.destroy();
@@ -54,8 +56,8 @@ window.NanoPieChart('c', { data: [1], labels: ['a'] }).destroy();
 // @ts-expect-error labels are required
 NanoPieChart('c', { data: [1] });
 `);
-  for (const [module, moduleResolution] of [['nodenext', 'nodenext'], ['esnext', 'bundler']])
-    execFileSync(process.execPath, [resolve(typescript, 'bin/tsc'), '--noEmit', '--strict', '--skipLibCheck', 'false', '--target', 'es2020',
+  for (const compiler of typescript) for (const [module, moduleResolution] of [['nodenext', 'nodenext'], ['esnext', 'bundler']])
+    execFileSync(process.execPath, [resolve(compiler, 'bin/tsc'), '--noEmit', '--noUncheckedSideEffectImports', '--strict', '--skipLibCheck', 'false', '--target', 'es2020',
       '--lib', 'es2020,dom', '--module', module, '--moduleResolution', moduleResolution, 'use.ts'], { cwd: dir, stdio: 'inherit' });
 }
-console.log(`package ok on Node ${process.version}${typescript ? ', types ok' : ''}`);
+console.log(`package ok on Node ${process.version}${typescript.length ? ', types ok' : ''}`);

@@ -19,8 +19,14 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./style.css": "./dist/style.css",
-    "./style.min.css": "./dist/style.min.css",
+    "./style.css": {
+      "types": "./dist/style.d.ts",
+      "default": "./dist/style.css"
+    },
+    "./style.min.css": {
+      "types": "./dist/style.d.ts",
+      "default": "./dist/style.min.css"
+    },
     "./min": {
       "import": {
         "types": "./dist/index.d.ts",

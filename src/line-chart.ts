@@ -26,6 +26,28 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
 /** One decimal: whole pixels make slow slopes and smooth curves look wobbly. */
 function round1(v: number): number { return Math.round(v * 10) / 10; }
 
+/**
+ * Path through many more points than pixels. Everything inside half a pixel is drawn on top of each other
+ * anyway, so the first, lowest, highest and last value of each such column give the same picture.
+ */
+function densePath(xs: Float64Array, ys: Float64Array, offset: number, from: number, to: number): string {
+  var path = '';
+  for (var i = from; i < to;) {
+    var column = Math.round(xs[i] * 2) / 2;
+    var first = ys[offset + i], low = first, high = first, last = first;
+    for (; i < to && Math.round(xs[i] * 2) / 2 === column; i++) {
+      last = ys[offset + i];
+      if (last < low) low = last;
+      if (last > high) high = last;
+    }
+    path += 'L' + column + ',' + first;
+    if (low < first && low < last) path += 'V' + low;
+    if (high > first && high > last) path += 'V' + high;
+    if (low < high) path += 'V' + last;
+  }
+  return path;
+}
+
 function draw(container: HTMLElement, chartWidth: number, config: LineChartConfig): Drawing | null {
   var series = readSeries(container, chartWidth, config);
   if (!series) return null;
@@ -96,6 +118,8 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
             + ' ' + round1(nextX - (next2X - curX) / 6) + ',' + round1(nextY - (next2Y - curY) / 6)
             + ' ' + nextX + ',' + nextY;
         }
+      } else if (to - from > 8 * (coordsX[to - 1] - coordsX[from]) + 8) { // at least 4 points per half pixel
+        pathData += densePath(coordsX, coordsY, ci, from, to);
       } else {
         for (pointIndex = from + 1; pointIndex < to; pointIndex++)
           pathData += 'L' + coordsX[pointIndex] + ',' + coordsY[ci + pointIndex];

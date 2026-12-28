@@ -4,7 +4,7 @@ Lightweight SVG charts. Zero dependencies, typed. Line, bar & pie.
 
 - **~7.8 KB** brotli (JS ~7.2 KB + CSS ~0.6 KB), ~19 KB minified
 - **< 0.5 ms** render time for a typical small chart (one series, 7 points) — `innerHTML` single-write
-- **Pure SVG, no inline styles** — labels and tooltip are SVG positioned with attributes, so charts work under a strict Content-Security-Policy (except `require-trusted-types-for 'script'`, which blocks `innerHTML`)
+- **Pure SVG, no inline styles** — labels and tooltip are SVG positioned with attributes, so charts work under a strict Content-Security-Policy (with `require-trusted-types-for 'script'`, allow the policy: `trusted-types nanocharts`; add `'allow-duplicates'` if the page loads two copies)
 - **Bootstrap-aware colours** — grid, labels and tooltip follow Bootstrap 6 / 5.3 tokens when present; series colours accept any CSS colour, `currentColor` or `var(--token)`
 - **Readable axes** — "nice" ticks (0, 10, 20…), locale-formatted numbers, category labels thinned automatically so they never overlap, padding sized to fit the labels
 - **Accessible** — a visually hidden data table with the numbers (or an `aria-label` when it is off), and default colours with at least 3:1 contrast in light and dark mode

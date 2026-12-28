@@ -23,7 +23,7 @@ jobs:
       - run: npm run build
       - run: npm run size
       - run: npm pack --ignore-scripts
-      - run: node scripts/check-package.mjs anvme-nanocharts-*.tgz node_modules/typescript-5
+      - run: node scripts/check-package.mjs anvme-nanocharts-*.tgz node_modules/typescript-5 node_modules/typescript
       - uses: actions/upload-artifact@v7
         with:
           name: package

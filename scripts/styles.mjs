@@ -3,6 +3,8 @@ import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 
 copyFileSync('src/style.css', 'dist/style.css');
 copyFileSync('src/script-types.d.ts', 'dist/nanocharts.global.d.ts');
+// TypeScript 6 and later check side-effect imports, also of stylesheets
+writeFileSync('dist/style.d.ts', 'export {};\n');
 
 // Enough for this stylesheet: no strings or data URLs whose spaces matter
 const min = readFileSync('src/style.css', 'utf8')

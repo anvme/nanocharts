@@ -879,3 +879,128 @@ test('the minified stylesheet has the same rules', async ({ page }) => {
   expect(full.length).toBeGreaterThan(15);
   expect(await rules('dist/style.min.css')).toEqual(full);
 });
+
+test.describe('dense lines', () => {
+  type Column = { min: number; max: number };
+  /** Draws 10,000 points and returns the drawn y range per half pixel, next to the range of the data itself. */
+  const compare = (page: Page, extra: object = {}) => page.evaluate(extra => {
+    const n = 10000;
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const values = Array.from({ length: n }, (_, i) => 50 + 30 * Math.sin(i / 700) + rnd() * 8) as (number | null)[];
+    values[1234] = 99.5; // one-point spikes
+    values[7777] = 0.5;
+    for (let i = 4000; i < 4500; i++) values[i] = null;
+    window.NanoLineChart('c', { data: [values, values.map(v => v === null ? null : 100 - v)], labels: values.map((_, i) => 'd' + i), table: false, ...extra });
+    const path = document.querySelector('.chart-series')!.getAttribute('d')!;
+    const drawn: Record<string, Column> = {};
+    let x = 0;
+    for (const [, c, a, b] of path.matchAll(/([MLV])([\d.]+)(?:,([\d.]+))?/g)) {
+      if (c !== 'V') x = Math.round(Number(a) * 2) / 2;
+      const y = Number(c === 'V' ? a : b), col = drawn[x] || (drawn[x] = { min: y, max: y });
+      col.min = Math.min(col.min, y); col.max = Math.max(col.max, y);
+    }
+    return { path, drawn, length: path.length };
+  }, extra);
+
+  test('keep the highest and lowest value of every column, spikes and gaps', async ({ chart }) => {
+    const dense = await compare(chart);
+    // `smooth` turns thinning off, so its points are the full data
+    const full = await compare(chart, { smooth: true });
+    const reference: Record<string, Column> = {};
+    for (const [, x, y] of full.path.matchAll(/(?:M| )([\d.]+),([\d.]+)(?=[CM]|$)/g)) {
+      const key = String(Math.round(Number(x) * 2) / 2), v = Number(y), col = reference[key] || (reference[key] = { min: v, max: v });
+      col.min = Math.min(col.min, v); col.max = Math.max(col.max, v);
+    }
+    expect(Object.keys(reference).length).toBeGreaterThan(900);
+    expect(dense.drawn).toEqual(reference);
+    expect(dense.path.match(/M/g)).toHaveLength(2);
+    expect(dense.length).toBeLessThan(full.length / 3);
+  });
+
+  test('look the same as all points drawn', async ({ chart, browserName }) => {
+    test.skip(browserName !== 'chromium', 'one renderer is enough for a pixel comparison');
+    await chart.evaluate(() => {
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const values = Array.from({ length: 10000 }, (_, i) => 90 - i / 130 + rnd() * 9);
+      window.NanoLineChart('c', { data: [values], labels: values.map(String), table: false, areaFill: true });
+      const svg = document.querySelector('#c svg')!;
+      const [, left, right] = svg.querySelector('.chart-grid')!.getAttribute('d')!.match(/M([\d.]+),[\d.]+H([\d.]+)/)!.map(Number);
+      const ticks = [...svg.querySelectorAll('text[text-anchor=end]')].map(t => [Number(t.textContent), Number(t.getAttribute('y'))]);
+      const [v0, y0] = ticks[0], [v1, y1] = ticks[ticks.length - 1];
+      window.full = 'M' + values.map((v, i) => (left + i * (right - left) / 9999).toFixed(1) + ',' + (y0 + (v - v0) / (v1 - v0) * (y1 - y0)).toFixed(1)).join('L');
+    });
+    const thin = await chart.locator('#c').screenshot();
+    await chart.evaluate(() => { document.querySelector('.chart-series')!.setAttribute('d', window.full); });
+    const full = await chart.locator('#c').screenshot();
+    const changed = await chart.evaluate(async images => {
+      const [a, b] = await Promise.all(images.map(async src => {
+        const image = new Image(); image.src = 'data:image/png;base64,' + src; await image.decode();
+        const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+        const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      }));
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++;
+      return n / (a.length / 4);
+    }, [thin.toString('base64'), full.toString('base64')]);
+    expect(changed).toBeLessThan(0.005);
+  });
+
+  test('hover still reports the original points', async ({ chart }) => {
+    await chart.evaluate(() => {
+      const values = Array.from({ length: 10000 }, (_, i) => i);
+      window.NanoLineChart('c', { data: [values], labels: values.map(v => 'p' + v), formatValue: String });
+    });
+    await chart.mouse.move(300, 170);
+    const [label, value] = await tooltip(chart);
+    expect(label).toBe('p' + value);
+    expect(Number(value)).toBeGreaterThan(4000);
+  });
+});
+
+test.describe('Trusted Types', () => {
+  /** A page that enforces Trusted Types. Scripts come from files, as inline script text is a protected sink too. */
+  const open = async (page: Page, allow: string, copies = 1) => {
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('http://trusted.localhost/**', route => route.request().url().endsWith('.js')
+      ? route.fulfill({ path: JS, contentType: 'text/javascript' })
+      : route.fulfill({
+        contentType: 'text/html',
+        headers: { 'content-security-policy': `require-trusted-types-for 'script'; trusted-types ${allow}` },
+        body: '<!DOCTYPE html><body style="margin:0"><div id="p" style="width:600px"><div id="c"></div></div>' + '<script src="/lib.js"></script>'.repeat(copies),
+      }));
+    await page.goto('http://trusted.localhost/');
+    return errors;
+  };
+  const drawAll = (page: Page) => page.evaluate(() => ['Line', 'Bar', 'Pie'].map(type => {
+    try {
+      window.h = window['Nano' + type + 'Chart']('c', { data: type === 'Pie' ? [1, 2] : [[1, 2]], labels: ['a', 'b'] });
+      return document.querySelectorAll('#c svg').length;
+    } catch (e) { return (e as Error).name; }
+  }));
+
+  test('charts draw, resize and are removed when the policy is allowed', async ({ page }) => {
+    const errors = await open(page, 'nanocharts');
+    expect(await drawAll(page)).toEqual([1, 1, 1]);
+    await settle(page);
+    await setWidth(page, 'p', 400);
+    expect(await svgWidth(page)).toBe(400);
+    await page.evaluate(() => { window.h.destroy(); window.NanoLineChart('c', { data: [], labels: [] }); });
+    await expect(page.locator('#c')).toBeEmpty();
+    expect(errors).toEqual([]);
+  });
+
+  test('two copies of the library need allow-duplicates', async ({ page }) => {
+    await open(page, "nanocharts 'allow-duplicates'", 2);
+    expect(await drawAll(page)).toEqual([1, 1, 1]);
+  });
+
+  test('a refused policy throws and leaves the page alone', async ({ page }) => {
+    await open(page, 'other');
+    expect(await drawAll(page)).toEqual(['TypeError', 'TypeError', 'TypeError']);
+    await expect(page.locator('#c')).toBeEmpty();
+  });
+});

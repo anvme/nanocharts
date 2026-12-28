@@ -298,6 +298,23 @@ export interface ChartHandle {
   destroy(): void;
 }
 
+var policy: { createHTML(markup: string): string } | null | undefined;
+
+/**
+ * Marks our own markup as trusted, for pages that enforce Trusted Types. All user text in it is escaped.
+ * If the page doesn't allow the policy, the plain string is used and the browser decides.
+ */
+function trusted(markup: string): string {
+  if (policy === undefined) {
+    policy = null;
+    var types = (window as any).trustedTypes;
+    try {
+      if (types) policy = types.createPolicy('nanocharts', { createHTML: function (s: string) { return s; } });
+    } catch (e) { /* not allowed, or a second copy of the library */ }
+  }
+  return policy ? policy.createHTML(markup) : markup;
+}
+
 /** What a chart draws. Built completely, including user callbacks, before the page is touched. */
 export interface Drawing {
   svg: string;
@@ -356,21 +373,24 @@ export function mount(target: string | HTMLElement, configWidth: unknown, fallba
   function render() {
     var drawing = draw(el, Math.floor(width) || fallbackWidth);
     if (el.__nanochart !== release) return; // destroyed or replaced by a callback
-    if (previous) { previous(); previous = undefined; }
-    if (stopHover) { stopHover(); stopHover = undefined; }
-    if (!drawing) { el.textContent = ''; svg = null; return; }
 
-    if (svg && svg.parentNode === el && drawing.table === table) {
+    if (!drawing) {
+      el.textContent = '';
+      svg = null;
+    } else if (svg && svg.parentNode === el && drawing.table === table) {
       // Same numbers: replace only the SVG and keep the table, which is most of the nodes
       var before = svg.previousSibling;
-      svg.outerHTML = drawing.svg;
+      svg.outerHTML = trusted(drawing.svg);
       svg = (before ? before.nextSibling : el.firstChild) as Element;
     } else {
-      el.innerHTML = drawing.svg + drawing.table;
+      el.innerHTML = trusted(drawing.svg + drawing.table);
       svg = el.firstElementChild;
       table = drawing.table;
     }
-    if (drawing.hover) stopHover = attachHover(el, svg as SVGSVGElement, drawing.hover(svg as SVGSVGElement));
+    // Only now: if anything above throws, the old chart is still complete
+    if (previous) { previous(); previous = undefined; }
+    if (stopHover) { stopHover(); stopHover = undefined; }
+    if (drawing && drawing.hover) stopHover = attachHover(el, svg as SVGSVGElement, drawing.hover(svg as SVGSVGElement));
   }
 
   function redraw() {
