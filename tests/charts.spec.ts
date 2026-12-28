@@ -1066,18 +1066,18 @@ test.describe('found in the last review', () => {
   });
 
   test('an area fill of dense data keeps its size', async ({ chart }) => {
-    for (const duty of [4, 6]) {
-      const filled = await chart.evaluate(duty => {
-        const values = Array.from({ length: 10001 }, (_, i) => (i % 10 < duty ? 100 : 0));
-        window.NanoLineChart('c', { data: [values], labels: values.map(String), width: 508, height: 208, showTicks: false, areaFill: true, strokeWidth: 0, table: false });
+    // 5 and 10 points per period, at widths where periods line up with pixels and where they don't
+    for (const [period, high] of [[10, 4], [10, 6], [5, 1], [3, 1]]) for (const width of [508, 408, 407, 409, 308]) {
+      const filled = await chart.evaluate(({ period, high, width }) => {
+        const values = Array.from({ length: 10001 }, (_, i) => (i % period < high ? 100 : 0));
+        window.NanoLineChart('c', { data: [values], labels: values.map(String), width, height: 208, showTicks: false, areaFill: true, strokeWidth: 0, table: false });
         const d = document.querySelector('.chart-area')!.getAttribute('d')!;
         let x = 0;
         const p = [...d.matchAll(/([MLV])([\d.]+)(?:,([\d.]+))?/g)].map(([, c, a, b]) => (c === 'V' ? [x, Number(a)] : [x = Number(a), Number(b)]));
         const box = document.querySelector('.chart-grid')!.getBoundingClientRect();
         return Math.abs(p.reduce((sum, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return sum + x * v - u * y; }, 0) / 2) / (box.width * box.height);
-      }, duty);
-      expect(filled, `${duty * 10}% of the time at the top`).toBeGreaterThan(duty / 10 - 0.03);
-      expect(filled).toBeLessThan(duty / 10 + 0.03);
+      }, { period, high, width });
+      expect(Math.abs(filled - high / period), `${high} of ${period} points high, width ${width}: ${filled}`).toBeLessThan(0.03);
     }
   });
 
@@ -1179,5 +1179,56 @@ test.describe('found in the last review', () => {
     expect((await tooltip(chart))[0]).toMatch(/^Estimated.*…$/);
     const outside = await chart.evaluate(() => [...document.querySelectorAll('#c text, .chart-tooltip-bg')].filter(e => { const r = e.getBoundingClientRect(); return r.left < -1 || r.right > 241; }).map(e => e.textContent));
     expect(outside).toEqual([]);
+  });
+});
+
+test.describe('labels and hover in tight spaces', () => {
+  test('hover prefers the bar the pointer is inside of', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoBarChart('c', { width: 300, showTicks: false, barGap: 0, data: [[100, 25, 100]], labels: ['A', 'B', 'C'], formatValue: String }); });
+    // The attribute, not the bounding box: WebKit reports crisp-edged bars a pixel wider
+    const x = Number(await chart.locator('.chart-bar').nth(2).getAttribute('x'));
+    await chart.mouse.move(x + 0.25, 50);
+    expect(await tooltip(chart)).toEqual(['C', '100']);
+  });
+
+  test('a long series name is shortened, not the value', async ({ chart }) => {
+    await chart.evaluate(() => {
+      window.NanoBarChart('c', { width: 180, data: [[12345], [1]], labels: ['x'], seriesLabels: ['Estimated monthly operating costs', 'Actual costs'], formatValue: String });
+    });
+    const bar = (await chart.locator('.chart-bar').first().boundingBox())!;
+    await chart.mouse.move(bar.x + 5, bar.y + 50);
+    expect((await tooltip(chart))[1]).toMatch(/^Est.*…: 12345$/);
+  });
+
+  test('value labels of horizontal bars do not overlap', async ({ chart }) => {
+    for (const [width, max] of [[240, 1e6], [300, 1e9], [600, 100]]) {
+      const gaps = await chart.evaluate(([width, max]) => {
+        window.NanoBarChart('c', { horizontal: true, width, data: [[-max, max]], labels: ['A', 'B'], locale: 'en-US' });
+        const b = [...document.querySelectorAll('#c text[dy="0.71em"]')].map(t => t.getBoundingClientRect());
+        return b.slice(1).map((r, i) => r.left - b[i].right);
+      }, [width, max]);
+      expect(gaps.length).toBeGreaterThan(0);
+      expect(Math.min(...gaps)).toBeGreaterThan(0);
+    }
+  });
+
+  test('pie labels do not overlap or leave the chart', async ({ chart }) => {
+    const cases = [
+      { data: [48, 5, 5, 42], labels: ['Online', 'Wholesale', 'Retail', 'Partners'] },
+      { data: Array(18).fill(1), labels: Array.from({ length: 18 }, (_, i) => 'Category ' + i) },
+      { data: [90, 5, 5], labels: ['Most', 'Small one', 'Small two'] },
+    ];
+    for (const c of cases) for (const [width, height] of [[280, 280], [500, 250]]) {
+      const r = await chart.evaluate(({ c, width, height }) => {
+        window.NanoPieChart('c', { ...c, width, height });
+        const svg = document.querySelector('#c svg')!.getBoundingClientRect();
+        const b = [...document.querySelectorAll('#c text')].map(t => t.getBoundingClientRect());
+        let overlaps = 0;
+        b.forEach((p, i) => b.slice(i + 1).forEach(q => { if (p.left < q.right && q.left < p.right && p.top + 3 < q.bottom && q.top + 3 < p.bottom) overlaps++; }));
+        return { overlaps, outside: b.filter(p => p.top < svg.top - 2 || p.bottom > svg.bottom + 3).length, count: b.length };
+      }, { c, width, height });
+      expect(r, JSON.stringify([c.labels[1], width, height])).toMatchObject({ overlaps: 0, outside: 0 });
+      expect(r.count).toBeGreaterThan(1);
+    }
   });
 });

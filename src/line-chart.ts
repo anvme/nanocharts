@@ -85,9 +85,10 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
   function inPlot(y: number): number { return round1(Math.max(plot.top, Math.min(plot.bottom, y))); }
   function yOf(value: number): number { return plot.bottom - ratio(value, axis.min, axis.max) * plot.height; }
   var coordsX = new Float64Array(pointCount); // the same for every series
+  var precision = stepX < 1 ? 1000 : 10; // points closer than a pixel must not fall together: areas would lose their size
   var coordsY = new Float64Array(seriesCount * pointCount);
   for (pointIndex = 0; pointIndex < pointCount; pointIndex++) {
-    coordsX[pointIndex] = round1(plot.left + pointIndex * stepX);
+    coordsX[pointIndex] = Math.round((plot.left + pointIndex * stepX) * precision) / precision;
     for (seriesIndex = 0; seriesIndex < seriesCount; seriesIndex++)
       coordsY[seriesIndex * pointCount + pointIndex] = round1(yOf(data[seriesIndex][pointIndex]));
   }

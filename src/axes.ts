@@ -1,7 +1,7 @@
 // Parts common to the line and bar charts: series, value axis, plot area, grid, titles, table, tooltip text.
 import type { AxisOptions, Drawing, HoverHandlers, Padding, TooltipLines } from './shared';
 import {
-  allIntegers, categoryCount, dataTable, niceTicks, num, numberFormatter, palette, readLabels, summary, svgOpen, svgText, textMeasurer, toNumbers,
+  allIntegers, categoryCount, dataTable, labelStep, niceTicks, num, numberFormatter, palette, readLabels, summary, svgOpen, svgText, textMeasurer, toNumbers,
   useTable, valueDigits
 } from './shared';
 
@@ -107,9 +107,12 @@ export function finish(series: Series, config: XYConfig, axis: ValueAxis, plot: 
   marks: string, categoryLabels: string, hover: (svg: SVGSVGElement) => HoverHandlers): Drawing {
   var withTable = useTable(config.table, series.count);
   var grid = '', values = '';
+  // Values side by side need room for their width; stacked ones always fit
+  var every = horizontal ? labelStep(axis.labels, Math.abs(positions[1] - positions[0]), series.measure) : 1;
   for (var t = 0; t < positions.length; t++) {
     var at = positions[t];
     grid += horizontal ? 'M' + at + ',' + plot.top + 'V' + plot.bottom : 'M' + plot.left + ',' + at + 'H' + plot.right;
+    if (t % every) continue;
     values += horizontal
       ? svgText(at, plot.bottom + 8, 'chart-tick', 'middle', axis.labels[t], '0.71em')
       : svgText(plot.left - 6, at, 'chart-tick', 'end', axis.labels[t], '0.32em');

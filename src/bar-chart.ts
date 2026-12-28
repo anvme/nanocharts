@@ -198,14 +198,24 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
       tip.hide();
     }
 
-    /** Whether the pointer is level with one of the category's bars. */
-    function covers(category: number, mx: number, my: number): boolean {
+    /** Whether the pointer is inside one of the category's bars or, unless `exact`, above, below or beside it. */
+    function covers(category: number, mx: number, my: number, exact: boolean): boolean {
       for (var s = 0; s < seriesCount; s++) {
         var i = s * catCount + category;
-        var at = horizontal ? my - barY[i] : mx - barX[i];
-        if (at >= 0 && at < (horizontal ? barH[i] : barW[i])) return true;
+        var inX = mx >= barX[i] && mx < barX[i] + barW[i], inY = my >= barY[i] && my < barY[i] + barH[i];
+        if (exact ? inX && inY : horizontal ? inY : inX) return true;
       }
       return false;
+    }
+
+    /** Bars are drawn on whole pixels, so one may reach into the space of the category next to it. */
+    function categoryAt(near: number, mx: number, my: number): number {
+      for (var pass = 0; pass < 2; pass++) {
+        if (covers(near, mx, my, !pass)) return near;
+        if (near > 0 && covers(near - 1, mx, my, !pass)) return near - 1;
+        if (near < catCount - 1 && covers(near + 1, mx, my, !pass)) return near + 1;
+      }
+      return near;
     }
 
     function move(mx: number, my: number) {
@@ -216,11 +226,7 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
       var nearCat = (((horizontal ? my - plot.top : mx - plot.left) / groupSize) | 0);
       if (nearCat >= catCount) nearCat = catCount - 1;
       if (nearCat < 0) nearCat = 0;
-      // Bars are drawn on whole pixels, so a narrow one may reach into the next category's space
-      if (!covers(nearCat, mx, my)) {
-        if (nearCat > 0 && covers(nearCat - 1, mx, my)) nearCat--;
-        else if (nearCat < catCount - 1 && covers(nearCat + 1, mx, my)) nearCat++;
-      }
+      nearCat = categoryAt(nearCat, mx, my);
 
       var alongY = horizontal !== stacked;
       var bestIdx = -1, bestDist = Infinity;

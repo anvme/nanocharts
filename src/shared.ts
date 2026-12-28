@@ -247,13 +247,15 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
   var padX = 8, padY = 6, lineH = Math.round(fontSize * 1.4);
   var shown = '', w = 0, h = 0; // `shown`: the lines drawn now
 
-  /** The text, shortened to fit into the chart. */
+  /** The text, shortened to fit into the chart. In "name: value" the name is shortened, not the value. */
   function fit(line: string, bold: boolean): string {
     var room = width - 2 * padX - 4;
     if (measure(line, bold) <= room) return line;
-    var end = String(line).length;
-    while (end > 0 && measure(String(line).slice(0, end) + '…', bold) > room) end--;
-    return String(line).slice(0, end) + '…';
+    var colon = line.lastIndexOf(': ');
+    var tail = colon > 0 && measure('…' + line.slice(colon), bold) < room ? line.slice(colon) : '';
+    var end = line.length - tail.length;
+    while (end > 0 && measure(line.slice(0, end) + '…' + tail, bold) > room) end--;
+    return line.slice(0, end) + '…' + tail;
   }
 
   function ensure() {
@@ -288,7 +290,7 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
           span.setAttribute('x', '' + padX);
           span.setAttribute('y', '' + Math.round(padY + i * lineH + fontSize * 0.9));
           if (i === 0 && bold) span.setAttribute('font-weight', '600');
-          var line = fit(lines[i], i === 0 && bold);
+          var line = fit(String(lines[i]), i === 0 && bold);
           span.textContent = line;
           text!.appendChild(span);
           var lw = measure(line, i === 0 && bold);

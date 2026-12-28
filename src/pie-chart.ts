@@ -143,6 +143,8 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
   // ── Phase 3: Labels (SVG text, anchored away from the pie) ──
   if (showLabels) {
     var labelR = outerR + labelGap;
+    var placed: number[][] = []; // left, right and middle of the labels so far
+    var lineHeight = fontSize * 1.2;
     for (i = 0; i < sliceCount; i++) {
       if (!hasLabel(i)) continue;
       var midAngle = (startAngles[i] + endAngles[i]) / 2;
@@ -150,6 +152,15 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
       var lx = centerX + labelR * cos;
       var ly = centerY + labelR * sin + sin * fontSize * 0.4;
       var anchor = cos > 0.15 ? 'start' : cos < -0.15 ? 'end' : 'middle';
+      var size = measure(labelTexts[i]);
+      var left = anchor === 'start' ? lx : anchor === 'end' ? lx - size : lx - size / 2;
+      var collides = function (other: number[]) { return left < other[1] + 4 && left + size + 4 > other[0] && Math.abs(ly - other[2]) < lineHeight; };
+      // Two small slices next to each other: move the second label away from the pie, or leave it out
+      if (placed.some(collides)) {
+        ly += sin < 0 ? -lineHeight : lineHeight;
+        if (placed.some(collides) || ly < fontSize / 2 || ly > chartHeight - fontSize / 2) continue;
+      }
+      placed.push([left, left + size, ly]);
       svgMarkup += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" dy="0.32em" class="chart-tick"' +
         (anchor !== 'start' ? ' text-anchor="' + anchor + '"' : '') + '>' + esc(labelTexts[i]) + '</text>';
     }

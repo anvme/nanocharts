@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { brotliCompressSync, constants } from 'node:zlib';
 
-const limits = { 'dist/nanocharts.min.global.js': 7600, 'dist/index.min.js': 7600, 'dist/style.min.css': 700 };
+const limits = { 'dist/nanocharts.min.global.js': 7800, 'dist/index.min.js': 7800, 'dist/style.min.css': 700 };
 
 for (const [file, limit] of Object.entries(limits)) {
   const size = brotliCompressSync(readFileSync(file), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
