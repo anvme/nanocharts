@@ -99,6 +99,14 @@ export function plotArea(series: Series, config: XYConfig, auto: Padding): Plot 
   return { top: top, left: left, bottom: top + height, right: left + width, width: width, height: height };
 }
 
+/** Show every n-th value label of a horizontal axis, so that they don't overlap and both ends are labelled. */
+function valueStep(labels: string[], positions: number[], measure: (text: string) => number): number {
+  var last = labels.length - 1;
+  var every = labelStep(labels, positions[1] - positions[0], measure);
+  while (every < last && last % every) every++;
+  return every > last && (measure(labels[0]) + measure(labels[last])) / 2 + 4 <= positions[last] - positions[0] ? last : every;
+}
+
 /**
  * Wraps the drawn series into a complete chart: grid below, labels and titles above, hidden table after it.
  * `positions` are the pixel positions of the value ticks; `horizontal` puts the value axis at the bottom.
@@ -107,8 +115,7 @@ export function finish(series: Series, config: XYConfig, axis: ValueAxis, plot: 
   marks: string, categoryLabels: string, hover: (svg: SVGSVGElement) => HoverHandlers): Drawing {
   var withTable = useTable(config.table, series.count);
   var grid = '', values = '';
-  // Values side by side need room for their width; stacked ones always fit
-  var every = horizontal ? labelStep(axis.labels, Math.abs(positions[1] - positions[0]), series.measure) : 1;
+  var every = horizontal ? valueStep(axis.labels, positions, series.measure) : 1;
   for (var t = 0; t < positions.length; t++) {
     var at = positions[t];
     grid += horizontal ? 'M' + at + ',' + plot.top + 'V' + plot.bottom : 'M' + plot.left + ',' + at + 'H' + plot.right;

@@ -5,7 +5,7 @@ import { finish, plotArea, readSeries, tooltipLines, valueAxis } from './axes';
 
 /** Configuration for a line chart instance. A `null` in the data leaves a gap in the line. */
 export interface LineChartConfig extends XYConfig {
-  /** Catmull-Rom spline smoothing. Default false. */
+  /** Catmull-Rom spline smoothing, where points are at least a pixel apart. Default false. */
   smooth?: boolean;
   /** Semi-transparent fill under each series. Default false. */
   areaFill?: boolean;
@@ -54,7 +54,6 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
   var chart = series; // not null, also inside the functions below
   var data = series.data, labels = series.labels, colors = series.colors, measure = series.measure, showTicks = series.showTicks;
   var pointCount = series.count, seriesCount = data.length;
-  var smooth = config.smooth === true;
   var areaFill = config.areaFill === true;
   var areaOpacity = num(config.areaOpacity, 0.1, 0);
   var strokeWidth = num(config.strokeWidth, 2.5, 0);
@@ -80,12 +79,14 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
     left: Math.max(showTicks ? maxWidth(axis.labels, measure) + 8 : 0, half(labels[0]) + 2, strokeRoom)
   });
   var stepX = pointCount > 1 ? plot.width / (pointCount - 1) : 0;
+  var smooth = config.smooth === true && stepX >= 1; // a curve between points of the same pixel means nothing
 
   // Keeps the bends of a smooth line from leaving the plot
   function inPlot(y: number): number { return round1(Math.max(plot.top, Math.min(plot.bottom, y))); }
   function yOf(value: number): number { return plot.bottom - ratio(value, axis.min, axis.max) * plot.height; }
   var coordsX = new Float64Array(pointCount); // the same for every series
-  var precision = stepX < 1 ? 1000 : 10; // points closer than a pixel must not fall together: areas would lose their size
+  // One decimal; more where points are closer than a pixel, or they would fall together and areas lose their size
+  var precision = stepX > 0 && stepX < 1 ? Math.pow(10, 2 + Math.ceil(-Math.log10(stepX))) : 10;
   var coordsY = new Float64Array(seriesCount * pointCount);
   for (pointIndex = 0; pointIndex < pointCount; pointIndex++) {
     coordsX[pointIndex] = Math.round((plot.left + pointIndex * stepX) * precision) / precision;

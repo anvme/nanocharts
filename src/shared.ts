@@ -252,7 +252,11 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
     var room = width - 2 * padX - 4;
     if (measure(line, bold) <= room) return line;
     var colon = line.lastIndexOf(': ');
-    var tail = colon > 0 && measure('…' + line.slice(colon), bold) < room ? line.slice(colon) : '';
+    var tail = colon > 0 ? line.slice(colon) : '';
+    if (tail && measure('…' + tail, bold) > room) {
+      if (measure(tail.slice(2), bold) <= room) return tail.slice(2); // the value alone
+      tail = '';
+    }
     var end = line.length - tail.length;
     while (end > 0 && measure(line.slice(0, end) + '…' + tail, bold) > room) end--;
     return line.slice(0, end) + '…' + tail;

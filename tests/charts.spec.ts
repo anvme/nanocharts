@@ -905,10 +905,12 @@ test.describe('dense lines', () => {
 
   test('keep the highest and lowest value of every column, spikes and gaps', async ({ chart }) => {
     const dense = await compare(chart);
-    // `smooth` turns thinning off, so its points are the full data
-    const full = await compare(chart, { smooth: true });
+    // An area is always drawn from the full data; its last two points only close the shape
+    await compare(chart, { areaFill: true });
+    const full = { path: (await chart.locator('.chart-area').first().getAttribute('d'))!, length: 0 };
+    full.length = full.path.length;
     const reference: Record<string, Column> = {};
-    for (const [, x, y] of full.path.matchAll(/(?:M| )([\d.]+),([\d.]+)(?=[CM]|$)/g)) {
+    for (const [, x, y] of full.path.replace(/L[^L]+L[^L]+Z/g, '').matchAll(/[ML]([\d.]+),([\d.]+)/g)) {
       const key = String(Math.round(Number(x) * 2) / 2), v = Number(y), col = reference[key] || (reference[key] = { min: v, max: v });
       col.min = Math.min(col.min, v); col.max = Math.max(col.max, v);
     }
@@ -1067,16 +1069,17 @@ test.describe('found in the last review', () => {
 
   test('an area fill of dense data keeps its size', async ({ chart }) => {
     // 5 and 10 points per period, at widths where periods line up with pixels and where they don't
-    for (const [period, high] of [[10, 4], [10, 6], [5, 1], [3, 1]]) for (const width of [508, 408, 407, 409, 308]) {
-      const filled = await chart.evaluate(({ period, high, width }) => {
-        const values = Array.from({ length: 10001 }, (_, i) => (i % period < high ? 100 : 0));
-        window.NanoLineChart('c', { data: [values], labels: values.map(String), width, height: 208, showTicks: false, areaFill: true, strokeWidth: 0, table: false });
+    for (const [period, high, count, smooth] of [[10, 4, 10001, false], [10, 6, 10001, true], [5, 1, 10001, false], [4, 1, 10001, true], [3, 1, 10001, false], [5, 1, 100001, false]] as const)
+      for (const width of count > 10001 ? [168] : [508, 408, 407, 409, 308]) {
+      const filled = await chart.evaluate(({ period, high, width, count, smooth }) => {
+        const values = Array.from({ length: count }, (_, i) => (i % period < high ? 100 : 0));
+        window.NanoLineChart('c', { data: [values], labels: values.map(String), width, height: 208, showTicks: false, areaFill: true, smooth, strokeWidth: 0, table: false });
         const d = document.querySelector('.chart-area')!.getAttribute('d')!;
         let x = 0;
         const p = [...d.matchAll(/([MLV])([\d.]+)(?:,([\d.]+))?/g)].map(([, c, a, b]) => (c === 'V' ? [x, Number(a)] : [x = Number(a), Number(b)]));
         const box = document.querySelector('.chart-grid')!.getBoundingClientRect();
         return Math.abs(p.reduce((sum, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return sum + x * v - u * y; }, 0) / 2) / (box.width * box.height);
-      }, { period, high, width });
+      }, { period, high, width, count, smooth });
       expect(Math.abs(filled - high / period), `${high} of ${period} points high, width ${width}: ${filled}`).toBeLessThan(0.03);
     }
   });
@@ -1230,5 +1233,37 @@ test.describe('labels and hover in tight spaces', () => {
       expect(r, JSON.stringify([c.labels[1], width, height])).toMatchObject({ overlaps: 0, outside: 0 });
       expect(r.count).toBeGreaterThan(1);
     }
+  });
+});
+
+test.describe('tight spaces, continued', () => {
+  test('grouped bars of a pixel each: hover reports the bar the pointer is inside of', async ({ chart }) => {
+    const wrong = await chart.evaluate(async () => {
+      window.NanoBarChart('c', { width: 180, showTicks: false, data: [Array(90).fill(25), Array(90).fill(100)], labels: Array.from({ length: 90 }, (_, i) => 'p' + i), formatValue: String });
+      const out: string[] = [];
+      const bars = [...document.querySelectorAll('.chart-bar')].slice(90);
+      for (let i = 0; i < 90; i += 3) {
+        const x = Number(bars[i].getAttribute('x')) + 0.5;
+        // Fractional positions, which synthetic events keep in every browser that supports them
+        document.getElementById('c')!.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: 50 }));
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const text = [...document.querySelectorAll('.chart-tooltip:not([display]) tspan')].map(t => t.textContent).join('/');
+        if (!text.endsWith('Series 2: 100')) out.push(x + ' ' + text);
+      }
+      return out;
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  test('a horizontal value axis keeps both end labels when they fit', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoBarChart('c', { horizontal: true, width: 200, data: [[1e9, 5e8]], labels: ['North America', 'Europe'], locale: 'en-US' }); });
+    const labels = await chart.locator('#c text[dy="0.71em"]').allTextContents();
+    expect([labels[0], labels[labels.length - 1]]).toEqual(['0', '1,000,000,000']);
+  });
+
+  test('a tooltip that has no room for the name keeps the value', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoBarChart('c', { width: 105, showTicks: false, data: [[1234567890.12]], labels: ['Jan'], seriesLabels: ['Gross annual operating revenue'], locale: 'en-US' }); });
+    await chart.mouse.move(50, 200);
+    expect((await tooltip(chart))[1]).toMatch(/1,234,567,890\.12$/);
   });
 });

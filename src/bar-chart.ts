@@ -198,12 +198,15 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
       tip.hide();
     }
 
+    function inside(i: number, mx: number, my: number): boolean {
+      return mx >= barX[i] && mx < barX[i] + barW[i] && my >= barY[i] && my < barY[i] + barH[i];
+    }
+
     /** Whether the pointer is inside one of the category's bars or, unless `exact`, above, below or beside it. */
     function covers(category: number, mx: number, my: number, exact: boolean): boolean {
       for (var s = 0; s < seriesCount; s++) {
         var i = s * catCount + category;
-        var inX = mx >= barX[i] && mx < barX[i] + barW[i], inY = my >= barY[i] && my < barY[i] + barH[i];
-        if (exact ? inX && inY : horizontal ? inY : inX) return true;
+        if (exact ? inside(i, mx, my) : horizontal ? my >= barY[i] && my < barY[i] + barH[i] : mx >= barX[i] && mx < barX[i] + barW[i]) return true;
       }
       return false;
     }
@@ -235,7 +238,9 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
         var i = si * catCount + nearCat;
         var pos = alongY ? my : mx, lo = alongY ? barY[i] : barX[i], hi = lo + (alongY ? barH[i] : barW[i]);
         var dist = Math.max(lo - pos, pos - hi, 0);
-        if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+        // The bar the pointer is inside of always wins; of two, the one drawn on top
+        if (inside(i, mx, my)) { bestDist = -1; bestIdx = i; }
+        else if (dist < bestDist) { bestDist = dist; bestIdx = i; }
       }
       if (bestIdx === -1) return hide(); // no value in any series
       if (bestIdx === last) return;
