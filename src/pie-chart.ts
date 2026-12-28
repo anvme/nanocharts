@@ -1,6 +1,7 @@
+import type { ChartHandle, Drawing, HoverHandlers, TooltipLines } from './shared';
 import {
-  ChartHandle, Drawing, HoverHandlers, SVG_NS, TooltipLines, dataTable, esc, maxWidth, mount, num, numberFormatter, palette, svgOpen,
-  svgTooltip, textMeasurer, toNumbers, useTable
+  dataTable, esc, maxWidth, mount, num, numberFormatter, palette, SVG_NS, svgOpen, svgTooltip, textMeasurer,
+  toNumbers, useTable
 } from './shared';
 
 /**

@@ -44,8 +44,9 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsup && cp src/script-types.d.ts dist/nanocharts.global.d.ts",
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsdown && node scripts/styles.mjs",
     "typecheck": "tsc --noEmit",
+    "size": "node scripts/size.mjs",
     "test": "npm run build && playwright test",
     "prepublishOnly": "npm run build"
   },
@@ -74,8 +75,8 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "esbuild": "^0.27.7",
-    "tsup": "^8.5.0",
-    "typescript": "^5.9.0"
+    "tsdown": "0.23.13",
+    "typescript": "7.1.2",
+    "typescript-5": "npm:typescript@5.9.3"
   }
 }

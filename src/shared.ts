@@ -8,7 +8,7 @@ export interface Padding {
 /** Text shown in the hover tooltip: one string per line (the first line is bold when there are several). */
 export type TooltipLines = string[];
 
-export var SVG_NS = 'http://www.w3.org/2000/svg';
+export var SVG_NS: string = 'http://www.w3.org/2000/svg';
 
 /**
  * Default series palette. Each colour is a CSS custom property with a fallback,
@@ -16,7 +16,7 @@ export var SVG_NS = 'http://www.w3.org/2000/svg';
  * The fallbacks have at least 3:1 contrast on both light and dark backgrounds, and neighbours stay
  * distinguishable with colour-vision deficiency, so one set works in both modes.
  */
-export var PALETTE = [
+var PALETTE: string[] = [
   'var(--chart-1, #3273D6)', 'var(--chart-2, #00917A)', 'var(--chart-3, #DE4437)', 'var(--chart-4, #0086A8)',
   'var(--chart-5, #C26A00)', 'var(--chart-6, #8A5FD6)', 'var(--chart-7, #5F8A00)', 'var(--chart-8, #C9478F)'
 ];
@@ -214,12 +214,18 @@ export function dataTable(caption: string, head: string[], rows: string[][]): st
   return html + '</tbody></table></div>';
 }
 
+export interface Tooltip {
+  /** Show lines near (ax, ay): above the point, or to the right of it ('right', for horizontal bars). */
+  show(lines: TooltipLines, ax: number, ay: number, placement?: 'above' | 'right'): void;
+  hide(): void;
+}
+
 /**
  * Tooltip drawn inside the SVG (a rounded rect + text lines), positioned with attributes only —
  * no inline styles, so it works under a strict Content-Security-Policy and never overflows the chart.
  */
 export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, fontSize: number,
-  measure: (text: string, bold?: boolean) => number) {
+  measure: (text: string, bold?: boolean) => number): Tooltip {
   var group: SVGGElement | null = null;
   var bg: SVGRectElement | null = null;
   var text: SVGTextElement | null = null;
@@ -244,7 +250,6 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
   function hide() { if (group) group.setAttribute('display', 'none'); }
 
   return {
-    /** Show lines near (ax, ay): above the point, or to the right of it ('right', for horizontal bars). */
     show: function (lines: TooltipLines, ax: number, ay: number, placement?: 'above' | 'right') {
       if (!lines.length) return hide();
       ensure();

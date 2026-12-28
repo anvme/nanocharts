@@ -1,7 +1,8 @@
+import type { AxisOptions, ChartHandle, Drawing, HoverHandlers, Padding } from './shared';
 import {
-  AxisOptions, ChartHandle, Drawing, HoverHandlers, Padding, SVG_NS, allIntegers, dataTable, esc, labelStep, maxWidth,
-  categoryCount, mount, niceTicks, num, numberFormatter, palette, ratio, summary, svgOpen, svgText, svgTooltip, textMeasurer,
-  toNumbers, useTable, valueDigits
+  allIntegers, categoryCount, dataTable, esc, labelStep, maxWidth, mount, niceTicks, num, numberFormatter,
+  palette, ratio, summary, SVG_NS, svgOpen, svgText, svgTooltip, textMeasurer, toNumbers, useTable,
+  valueDigits
 } from './shared';
 
 /**
