@@ -2,17 +2,16 @@
 
 Lightweight SVG charts. Zero dependencies, typed. Line, bar & pie.
 
-- **~6.3 KB** brotli (JS ~5.7 KB + CSS ~0.6 KB), ~16 KB minified
-- **< 0.5 ms** render time — `innerHTML` single-write, zero reflows
-- **Pure SVG, no inline styles** — labels and tooltip are SVG positioned with attributes, so charts work under a strict Content-Security-Policy
+- **~7.3 KB** brotli (JS ~6.7 KB + CSS ~0.6 KB), ~19 KB minified
+- **< 0.5 ms** render time for a typical small chart (one series, 7 points) — `innerHTML` single-write
+- **Pure SVG, no inline styles** — labels and tooltip are SVG positioned with attributes, so charts work under a strict Content-Security-Policy (except `require-trusted-types-for 'script'`, which blocks `innerHTML`)
 - **Bootstrap-aware colours** — grid, labels and tooltip follow Bootstrap 6 / 5.3 tokens when present; series colours accept any CSS colour, `currentColor` or `var(--token)`
 - **Readable axes** — "nice" ticks (0, 10, 20…), locale-formatted numbers, category labels thinned automatically so they never overlap, padding sized to fit the labels
-- **Accessible** — a visually hidden data table with the numbers (or an `aria-label` when disabled)
+- **Accessible** — a visually hidden data table with the numbers (or an `aria-label` when it is off), and default colours with at least 3:1 contrast in light and dark mode
 - **Zero dependencies**
 - **TypeScript** declarations included
 - **Dark mode** via Bootstrap tokens, `prefers-color-scheme`, Tailwind `.dark`, or standalone
 - **CSS custom properties** for full theming control
-- **Int16Array/Float64Array** typed arrays for cache-friendly math
 - **Lazy hover** — tooltip & indicator DOM created only on first interaction
 
 **[Live Examples](https://anvme.github.io/nanocharts/examples.html)**
@@ -72,6 +71,19 @@ NanoPieChart('chart', {
 
 `target` is a container id or an `HTMLElement`. Calling a chart again on the same container replaces it (listeners and the resize observer are not duplicated).
 
+Every chart function returns a handle. Call `destroy()` to remove the chart with its listeners and resize observer, for example when a component unmounts:
+
+```js
+const chart = NanoLineChart('chart', config);
+chart.destroy();
+```
+
+Without a `width`, the chart follows the width of its container. Line and bar charts (and pies with a `height`) far outside the viewport are redrawn when they are scrolled near.
+
+### Missing values
+
+Use `null` for a missing value: the line gets a gap, no bar or slice is drawn, and the data table shows "–". `undefined`, `NaN` and `Infinity` are treated the same way. Negative values have no slice in a pie. If `data` and `labels` have different lengths, the extra items are ignored.
+
 ### Shared options (line & bar)
 
 | Option | Type | Default | Description |
@@ -80,8 +92,8 @@ NanoPieChart('chart', {
 | `formatValue` | `(v) => string` | `Intl.NumberFormat` | Custom number format (overrides `locale`) |
 | `formatTooltip` | `(label, value, series) => string[]` | label + value | Tooltip lines; the first is bold when there are several |
 | `seriesLabels` | `string[]` | `Series N` | Series names (tooltip, data table) |
-| `ariaLabel` | `string` | `''` | Table caption, or the SVG `aria-label` when `table: false` |
-| `table` | `boolean` | `true` | Visually hidden data table |
+| `ariaLabel` | `string` | `''` | Table caption, or the SVG `aria-label` when there is no table (default: the series names) |
+| `table` | `boolean` | up to 500 rows | Visually hidden data table. `true` forces it for larger data, which makes rendering much slower |
 | `labelStep` | `number` | auto | Show every n-th category label |
 | `tickCount` | `number` | `5` | Approximate number of value ticks |
 | `fontSize` | `number` | `12` | Label and tooltip size in px (font family is inherited) |
@@ -91,7 +103,7 @@ NanoPieChart('chart', {
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `data` | `number[][]` | -- | Array of series |
+| `data` | `(number \| null)[][]` | -- | Array of series |
 | `labels` | `string[]` | -- | X-axis labels |
 | `xLabel` | `string` | `''` | X-axis title |
 | `yLabel` | `string` | `''` | Y-axis title |
@@ -111,7 +123,7 @@ NanoPieChart('chart', {
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `data` | `number[][]` | -- | Array of series |
+| `data` | `(number \| null)[][]` | -- | Array of series |
 | `labels` | `string[]` | -- | Category labels |
 | `xLabel` | `string` | `''` | X-axis title |
 | `yLabel` | `string` | `''` | Y-axis title |
@@ -131,7 +143,7 @@ NanoPieChart('chart', {
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `data` | `number[]` | -- | Value per slice |
+| `data` | `(number \| null)[]` | -- | Value per slice |
 | `labels` | `string[]` | -- | Label per slice |
 | `colors` | `string[]` | brand palette | Color per slice |
 | `width` | `number` | container width | Chart width in px |

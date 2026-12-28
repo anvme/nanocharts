@@ -6,7 +6,7 @@
   <title>nanocharts — Examples</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
-  <link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.min.css" rel="stylesheet" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css" rel="stylesheet" crossorigin="anonymous">
   <link id="hljs-light" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github.min.css" rel="stylesheet" crossorigin="anonymous">
   <link id="hljs-dark" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github-dark.min.css" rel="stylesheet" crossorigin="anonymous" disabled>
   <script>
@@ -137,10 +137,10 @@
       <h1 class="h3">Examples</h1>
       <p class="text-body-secondary mb-2">Lightweight SVG charts. Zero dependencies, typed. Line, bar &amp; pie.</p>
       <div class="d-flex gap-2 flex-wrap">
-        <span class="badge bg-success-subtle text-success-emphasis">~6.3 KB brotli</span>
-        <span class="badge bg-body-secondary text-body-secondary">~7.2 KB gzip</span>
-        <span class="badge bg-body-secondary text-body-secondary">JS ~5.7 KB + CSS ~0.6 KB brotli</span>
-        <span class="badge bg-body-secondary text-body-secondary">~16 KB + ~3.7 KB min</span>
+        <span class="badge bg-success-subtle text-success-emphasis">~7.3 KB brotli</span>
+        <span class="badge bg-body-secondary text-body-secondary">~8.3 KB gzip</span>
+        <span class="badge bg-body-secondary text-body-secondary">JS ~6.7 KB + CSS ~0.6 KB brotli</span>
+        <span class="badge bg-body-secondary text-body-secondary">~19 KB + ~3.7 KB min</span>
       </div>
     </div>
   </div>
@@ -153,13 +153,13 @@
         <div class="input-group input-group-sm">
           <span class="input-group-text">CSS</span>
           <input type="text" class="form-control font-monospace" id="cdn-css" readonly
-            value='&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.min.css" rel="stylesheet" crossorigin="anonymous"&gt;'>
+            value='&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css" rel="stylesheet" crossorigin="anonymous"&gt;'>
           <button class="btn btn-outline-secondary cdn-copy" data-target="cdn-css"><i class="bi bi-clipboard"></i></button>
         </div>
         <div class="input-group input-group-sm">
           <span class="input-group-text">JS</span>
           <input type="text" class="form-control font-monospace" id="cdn-js" readonly
-            value='&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.min.global.js" crossorigin="anonymous"&gt;&lt;/script&gt;'>
+            value='&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js" crossorigin="anonymous"&gt;&lt;/script&gt;'>
           <button class="btn btn-outline-secondary cdn-copy" data-target="cdn-js"><i class="bi bi-clipboard"></i></button>
         </div>
       </div>
@@ -686,8 +686,8 @@
       <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-javascript">import { NanoLineChart, NanoBarChart, NanoPieChart } from '@anvme/nanocharts';
 import '@anvme/nanocharts/style.css';</code></pre>
       <h6>CDN (no build step)</h6>
-      <pre class="mb-0 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.min.css" rel="stylesheet"&gt;
-&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.min.global.js"&gt;&lt;/script&gt;</code></pre>
+      <pre class="mb-0 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css" rel="stylesheet"&gt;
+&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js"&gt;&lt;/script&gt;</code></pre>
     </div>
   </div>
 
@@ -702,7 +702,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
         <table class="table table-sm table-striped mb-0 small">
           <thead><tr><th class="ps-3">Option</th><th>Type</th><th>Default</th><th class="pe-3">Description</th></tr></thead>
           <tbody>
-            <tr><td class="ps-3"><code>data</code></td><td><code>number[][]</code></td><td>&mdash;</td><td class="pe-3">Array of series. Each inner array is one line.</td></tr>
+            <tr><td class="ps-3"><code>data</code></td><td><code>(number | null)[][]</code></td><td>&mdash;</td><td class="pe-3">Array of series. Each inner array is one line.</td></tr>
             <tr><td class="ps-3"><code>labels</code></td><td><code>string[]</code></td><td>&mdash;</td><td class="pe-3">X-axis labels. Must match series length.</td></tr>
             <tr><td class="ps-3"><code>xLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">X-axis title.</td></tr>
             <tr><td class="ps-3"><code>yLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">Y-axis title.</td></tr>
@@ -729,7 +729,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
         <table class="table table-sm table-striped mb-0 small">
           <thead><tr><th class="ps-3">Option</th><th>Type</th><th>Default</th><th class="pe-3">Description</th></tr></thead>
           <tbody>
-            <tr><td class="ps-3"><code>data</code></td><td><code>number[][]</code></td><td>&mdash;</td><td class="pe-3">Array of series. Each inner array is one series.</td></tr>
+            <tr><td class="ps-3"><code>data</code></td><td><code>(number | null)[][]</code></td><td>&mdash;</td><td class="pe-3">Array of series. Each inner array is one series.</td></tr>
             <tr><td class="ps-3"><code>labels</code></td><td><code>string[]</code></td><td>&mdash;</td><td class="pe-3">Category labels.</td></tr>
             <tr><td class="ps-3"><code>xLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">X-axis title.</td></tr>
             <tr><td class="ps-3"><code>yLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">Y-axis title.</td></tr>
@@ -833,7 +833,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
 
 <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.min.global.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js" crossorigin="anonymous"></script>
 <script>
 // ── Chart registry (used for rendering + randomize) ──
 var charts = [
@@ -1017,8 +1017,8 @@ charts.forEach(function(c) {
 
 // ── Build JS / HTML tabs in each code footer ──
 (function() {
-  var CDN_CSS = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.min.css';
-  var CDN_JS  = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.min.global.js';
+  var CDN_CSS = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css';
+  var CDN_JS  = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js';
 
   document.querySelectorAll('.card-footer').forEach(function(footer, i) {
     var code = footer.querySelector('code');

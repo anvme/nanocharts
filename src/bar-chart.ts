@@ -1,14 +1,15 @@
 import {
-  AxisOptions, PALETTE, Padding, SVG_NS, allIntegers, attachHoverListeners, dataTable, labelStep, maxWidth,
-  niceTicks, numberFormatter, observeResize, resetContainer, resolveContainer, svgOpen, svgText, svgTooltip, textMeasurer
+  AxisOptions, ChartHandle, NO_CHART, PALETTE, Padding, SVG_NS, allIntegers, attachHoverListeners, dataTable, esc, labelStep, maxWidth,
+  categoryCount, niceTicks, numberFormatter, observeResize, resetContainer, resolveContainer, svgOpen, svgText, svgTooltip,
+  textMeasurer, toNumbers, useTable, valueDigits, writeChart
 } from './shared';
 
 /**
  * Configuration for a bar chart instance.
  */
 export interface BarChartConfig extends AxisOptions {
-  /** Array of data series. Each inner array is one series of numeric values. */
-  data: number[][];
+  /** Array of data series. Each inner array is one series of numeric values; `null` draws no bar. */
+  data: (number | null)[][];
   /** Category labels. Must match the length of each data series. */
   labels: string[];
   /** X-axis title. */
@@ -63,8 +64,7 @@ function barShape(x: number, y: number, w: number, h: number, r: number, end: 't
  * Creates a high-performance SVG bar chart inside the specified container (id or element).
  * Everything — bars, labels, tooltip — is SVG positioned with attributes: no inline styles.
  */
-export function NanoBarChart(target: string | HTMLElement, config: BarChartConfig): void {
-  var data = config.data;
+export function NanoBarChart(target: string | HTMLElement, config: BarChartConfig): ChartHandle {
   var labels = config.labels;
   var xLabel = config.xLabel || '';
   var yLabel = config.yLabel || '';
@@ -75,22 +75,24 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
   var showGrid = config.showGrid !== false;
   var gridDashed = config.gridDashed === true;
   var hoverEnabled = config.hover !== false;
-  var withTable = config.table !== false;
   var barGap = config.barGap !== undefined ? config.barGap : 0.2;
   var radius = config.barRadius || 0;
   var fontSize = config.fontSize || 12;
-  var fmt = numberFormatter(config.locale, config.formatValue);
 
   var container = resolveContainer(target);
-  if (!container || !data.length || !data[0].length) return;
-  resetContainer(container);
+  if (!container) return NO_CHART;
+  var handle = resetContainer(container);
+  var catCount = categoryCount(config.data, labels);
+  if (!catCount) { container.innerHTML = ''; return handle; }
   var measure = textMeasurer(container, fontSize);
   var chartWidth = config.width || container.clientWidth || 600;
   var chartHeight = config.height || 350;
 
-  var seriesCount = data.length;
-  var catCount = labels.length;
+  var seriesCount = config.data.length;
   var si: number, ci: number, val: number, ti: number, idx: number;
+  var data: number[][] = []; // NaN = missing
+  for (si = 0; si < seriesCount; si++) data.push(toNumbers(config.data[si], catCount));
+  var withTable = useTable(config.table, catCount);
   var seriesNames: string[] = [];
   for (si = 0; si < seriesCount; si++)
     seriesNames.push((config.seriesLabels && config.seriesLabels[si]) || (seriesCount > 1 ? 'Series ' + (si + 1) : yLabel || 'Value'));
@@ -101,7 +103,7 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
   for (ci = 0; ci < catCount; ci++) {
     var posSum = 0, negSum = 0;
     for (si = 0; si < seriesCount; si++) {
-      val = data[si][ci];
+      val = data[si][ci] || 0;
       if (stacked) { if (val >= 0) posSum += val; else negSum += val; }
       else { if (val > maxVal) maxVal = val; if (val < minVal) minVal = val; }
     }
@@ -111,6 +113,7 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
   // Nice, locale-formatted value ticks
   var ticks = niceTicks(minVal, maxVal, config.tickCount || 5, allIntegers(data));
   var tickCount = ticks.length;
+  var fmt = numberFormatter(config.locale, config.formatValue, valueDigits(ticks[1] - ticks[0]));
   minVal = ticks[0];
   maxVal = ticks[tickCount - 1];
   var range = maxVal - minVal || 1;
@@ -134,21 +137,21 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
       left: showTicks ? maxWidth(tickLabels, measure) + 8 : 2
     };
   var padding: Padding = {
-    top: dp.top !== undefined ? dp.top : auto.top,
-    right: dp.right !== undefined ? dp.right : auto.right,
-    bottom: dp.bottom !== undefined ? dp.bottom : auto.bottom,
-    left: dp.left !== undefined ? dp.left : auto.left
+    top: dp.top !== undefined ? +dp.top : auto.top,
+    right: dp.right !== undefined ? +dp.right : auto.right,
+    bottom: dp.bottom !== undefined ? +dp.bottom : auto.bottom,
+    left: dp.left !== undefined ? +dp.left : auto.left
   };
   var plotWidth = chartWidth - padding.left - padding.right;
   var plotHeight = chartHeight - padding.top - padding.bottom;
   var plotBottom = padding.top + plotHeight;
 
-  var gridPositions = new Int16Array(tickCount);
+  var gridPositions = new Float32Array(tickCount);
   var totalBars = seriesCount * catCount;
-  var barX = new Int16Array(totalBars);
-  var barY = new Int16Array(totalBars);
-  var barW = new Int16Array(totalBars);
-  var barH = new Int16Array(totalBars);
+  var barX = new Float32Array(totalBars);
+  var barY = new Float32Array(totalBars);
+  var barW = new Float32Array(totalBars);
+  var barH = new Float32Array(totalBars);
   var groupSize = (horizontal ? plotHeight : plotWidth) / catCount;
   var bandStart = (groupSize * barGap) / 2;
   var bandWidth = groupSize * (1 - barGap);
@@ -167,7 +170,7 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
     var posCum = 0, negCum = 0;
     for (si = 0; si < seriesCount; si++) {
       idx = si * catCount + ci;
-      val = data[si][ci];
+      val = data[si][ci] || 0;
       var from = 0, to = val;
       if (stacked) {
         if (val >= 0) { from = posCum; posCum += val; to = posCum; }
@@ -192,13 +195,25 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
     var v = data[(i / catCount) | 0][i % catCount];
     return horizontal ? (v < 0 ? 'left' : 'right') : (v < 0 ? 'bottom' : 'top');
   }
-  // In a stack only the last segment gets rounded
+  // In a stack only the outermost visible segment gets rounded, on each side of zero
+  var outermost = new Uint8Array(totalBars);
+  if (stacked && radius)
+    for (ci = 0; ci < catCount; ci++) {
+      var topIdx = -1, bottomIdx = -1;
+      for (si = 0; si < seriesCount; si++) {
+        idx = si * catCount + ci;
+        if (!(horizontal ? barW[idx] : barH[idx])) continue;
+        if (data[si][ci] < 0) bottomIdx = idx; else topIdx = idx;
+      }
+      if (topIdx >= 0) outermost[topIdx] = 1;
+      if (bottomIdx >= 0) outermost[bottomIdx] = 1;
+    }
   function radiusOf(i: number): number {
-    return stacked && ((i / catCount) | 0) !== seriesCount - 1 ? 0 : radius;
+    return stacked && !outermost[i] ? 0 : radius;
   }
 
   // ── Phase 2: Build SVG string ──
-  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || '', withTable);
+  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || seriesNames.join(', '), withTable);
 
   if (showGrid) {
     var gridPath = '';
@@ -217,7 +232,7 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
 
   // Bars (zero-length bars are not drawn; hover still reports them)
   for (si = 0; si < seriesCount; si++) {
-    var color = colors[si % colors.length];
+    var color = esc(colors[si % colors.length]);
     for (ci = 0; ci < catCount; ci++) {
       idx = si * catCount + ci;
       if (!(horizontal ? barW[idx] : barH[idx])) continue;
@@ -255,32 +270,32 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
 
   svgMarkup += '</svg>';
 
-  // ── Phase 4: Single innerHTML write (+ hidden data table) ──
-  var table = '';
-  if (withTable) {
+  // ── Phase 4: Single DOM write (+ hidden data table) ──
+  writeChart(container, svgMarkup, withTable ? function () {
     var rows: string[][] = [];
-    for (ci = 0; ci < catCount; ci++) {
-      var row = [labels[ci]];
-      for (si = 0; si < seriesCount; si++) row.push(fmt(data[si][ci]));
+    for (var c = 0; c < catCount; c++) {
+      var row = [labels[c]];
+      for (var s = 0; s < seriesCount; s++) row.push(isNaN(data[s][c]) ? '–' : fmt(data[s][c]));
       rows.push(row);
     }
-    table = dataTable(config.ariaLabel || '', [xLabel].concat(seriesNames), rows);
-  }
-  container.innerHTML = svgMarkup + table;
+    return dataTable(config.ariaLabel || '', [xLabel].concat(seriesNames), rows);
+  } : null);
 
   // ── Phase 5: Auto-resize ──
   if (!config.width) {
-    observeResize(container, function () { NanoBarChart(container!, config); });
+    observeResize(container, function () { NanoBarChart(container!, config); }, true);
   }
 
   // ── Phase 6: Lazy hover ──
-  if (!hoverEnabled) return;
+  if (!hoverEnabled) return handle;
 
   var svgEl = container.firstChild as SVGSVGElement;
   var highlight: SVGPathElement | null = null;
   var tip = svgTooltip(svgEl, chartWidth, chartHeight, fontSize, measure);
+  var last = -1; // bar shown now: moving within it costs nothing
 
   function hide() {
+    last = -1;
     if (highlight) highlight.setAttribute('display', 'none');
     tip.hide();
   }
@@ -289,19 +304,24 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
     function (mx, my) {
       if (mx < padding.left || mx > padding.left + plotWidth || my < padding.top || my > plotBottom) return hide();
 
-      // Snap to category, then find nearest bar by distance to center
+      // Snap to category, then to the bar under the pointer. Grouped bars sit side by side along the
+      // category axis; stacked ones follow each other along the value axis, so one axis is enough.
       var nearCat = (((horizontal ? my - padding.top : mx - padding.left) / groupSize) | 0);
       if (nearCat >= catCount) nearCat = catCount - 1;
       if (nearCat < 0) nearCat = 0;
 
+      var alongY = horizontal !== stacked;
       var bestIdx = -1, bestDist = Infinity;
       for (si = 0; si < seriesCount; si++) {
+        if (isNaN(data[si][nearCat])) continue;
         var i = si * catCount + nearCat;
-        var dx = mx - (barX[i] + (barW[i] >> 1)), dy = my - (barY[i] + (barH[i] >> 1));
-        var dist = dx * dx + dy * dy;
+        var pos = alongY ? my : mx, lo = alongY ? barY[i] : barX[i], hi = lo + (alongY ? barH[i] : barW[i]);
+        var dist = Math.max(lo - pos, pos - hi, 0);
         if (dist < bestDist) { bestDist = dist; bestIdx = i; }
       }
-      if (bestIdx === -1) return;
+      if (bestIdx === -1) return hide(); // no value in any series
+      if (bestIdx === last) return;
+      last = bestIdx;
 
       var bsi = (bestIdx / catCount) | 0;
       var bci = bestIdx % catCount;
@@ -332,4 +352,5 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
     },
     hide
   );
+  return handle;
 }

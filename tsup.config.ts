@@ -28,7 +28,7 @@ export default defineConfig([
   },
   // IIFE for <script> tag (unminified)
   {
-    entry: { 'nanocharts': 'src/index.ts' },
+    entry: { 'nanocharts': 'src/script.ts' },
     format: ['iife'],
     dts: false,
     splitting: false,
@@ -40,7 +40,7 @@ export default defineConfig([
   },
   // IIFE for <script> tag (minified)
   {
-    entry: { 'nanocharts.min': 'src/index.ts' },
+    entry: { 'nanocharts.min': 'src/script.ts' },
     format: ['iife'],
     dts: false,
     splitting: false,

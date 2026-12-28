@@ -22,22 +22,36 @@
     "./style.css": "./dist/style.css",
     "./style.min.css": "./dist/style.min.css",
     "./min": {
-      "import": "./dist/index.min.js",
-      "require": "./dist/index.min.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.min.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.min.cjs"
+      }
     },
-    "./iife": "./dist/nanocharts.global.js",
-    "./iife/min": "./dist/nanocharts.min.global.js"
+    "./iife": {
+      "types": "./dist/nanocharts.global.d.ts",
+      "default": "./dist/nanocharts.global.js"
+    },
+    "./iife/min": {
+      "types": "./dist/nanocharts.global.d.ts",
+      "default": "./dist/nanocharts.min.global.js"
+    }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && cp src/script-types.d.ts dist/nanocharts.global.d.ts",
     "typecheck": "tsc --noEmit",
+    "test": "npm run build && playwright test",
     "prepublishOnly": "npm run build"
   },
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "**/*.global.js"
   ],
   "keywords": [
     "chart",
@@ -59,6 +73,8 @@
     "url": "https://github.com/anvme/nanocharts/issues"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "esbuild": "^0.27.7",
     "tsup": "^8.5.0",
     "typescript": "^5.9.0"
   }

@@ -13,10 +13,12 @@ export var SVG_NS = 'http://www.w3.org/2000/svg';
 /**
  * Default series palette. Each colour is a CSS custom property with a fallback,
  * so a page can retheme charts from CSS (`--chart-1`…`--chart-8`) without passing `colors`.
+ * The fallbacks have at least 3:1 contrast on both light and dark backgrounds, and neighbours stay
+ * distinguishable with colour-vision deficiency, so one set works in both modes.
  */
 export var PALETTE = [
-  'var(--chart-1, #215CAF)', 'var(--chart-2, #007894)', 'var(--chart-3, #00C9A7)', 'var(--chart-4, #DE4437)',
-  'var(--chart-5, #F69C3D)', 'var(--chart-6, #0d3a6e)', 'var(--chart-7, #003d4a)', 'var(--chart-8, #006651)'
+  'var(--chart-1, #3273D6)', 'var(--chart-2, #00917A)', 'var(--chart-3, #DE4437)', 'var(--chart-4, #0086A8)',
+  'var(--chart-5, #C26A00)', 'var(--chart-6, #8A5FD6)', 'var(--chart-7, #5F8A00)', 'var(--chart-8, #C9478F)'
 ];
 
 /** Resolves a container id or element. */
@@ -29,10 +31,33 @@ export function esc(value: unknown): string {
   return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** Number formatter for tick labels and tooltip values (locale-aware, at most 2 decimals). */
-export function numberFormatter(locale?: string, custom?: (value: number) => string): (value: number) => string {
+/** `count` numbers from a series. Anything missing or not finite becomes NaN, which charts treat as a gap. */
+export function toNumbers(values: ArrayLike<unknown>, count: number): number[] {
+  var out: number[] = [];
+  for (var i = 0; i < count; i++) {
+    var v = values[i];
+    var n = v === null || v === undefined || v === '' ? NaN : Number(v);
+    out.push(isFinite(n) ? n : NaN);
+  }
+  return out;
+}
+
+/** Number of categories to draw: those that have a label and at least one series long enough to reach them. */
+export function categoryCount(data: ArrayLike<unknown>[], labels: string[]): number {
+  var longest = 0;
+  for (var s = 0; s < data.length; s++) longest = Math.max(longest, data[s].length);
+  return Math.min(longest, labels.length);
+}
+
+/** Decimals needed to tell apart values that are `step` apart (at least 2). */
+export function valueDigits(step: number): number {
+  return Math.max(2, Math.min(20, Math.ceil(-Math.log10(step)) + 1));
+}
+
+/** Number formatter for tick labels and tooltip values (locale-aware, at most `digits` decimals). */
+export function numberFormatter(locale?: string, custom?: (value: number) => string, digits?: number): (value: number) => string {
   if (custom) return custom;
-  var nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  var nf = new Intl.NumberFormat(locale, { maximumFractionDigits: digits || 2 });
   return function (value: number) { return nf.format(value); };
 }
 
@@ -41,28 +66,33 @@ export function numberFormatter(locale?: string, custom?: (value: number) => str
  * Integer-only data never gets fractional steps.
  */
 export function niceTicks(min: number, max: number, count: number, integers: boolean): number[] {
-  if (min === max) max = min + 1;
+  // Equal values, or a spread that is only floating-point noise (0.3 vs 0.1 + 0.2): use a visible range,
+  // large enough that every tick is a distinct number.
+  var scale = Math.max(Math.abs(min), Math.abs(max));
+  if (!(max - min > scale * 1e-12)) max = min + Math.max(1, scale * 1e-9);
   var rough = (max - min) / Math.max(1, count);
   var power = Math.pow(10, Math.floor(Math.log10(rough)));
   var steps = [1, 2, 2.5, 5, 10];
   var step = power * 10;
   for (var i = 0; i < steps.length; i++) {
+    if (integers && power * steps[i] % 1 !== 0) continue;
     if (power * steps[i] >= rough) { step = power * steps[i]; break; }
   }
   if (integers && step < 1) step = 1;
-  if (integers && step % 1 !== 0) step = Math.ceil(step);
-  var start = Math.floor(min / step) * step;
-  var end = Math.ceil(max / step) * step;
+  // Round to the step's own decimals, so formatValue never sees 0.30000000000000004 or -0
+  var decimals = Math.max(0, Math.min(100, 1 - Math.floor(Math.log10(step))));
+  // Count in whole steps: adding `step` to a large value may not change it, which would loop forever
+  var last = Math.ceil(max / step);
   var ticks: number[] = [];
-  for (var v = start; v <= end + step / 2; v += step) ticks.push(Math.round(v / step) * step);
+  for (var k = Math.floor(min / step); k <= last; k++) ticks.push(+(k * step).toFixed(decimals) || 0);
   return ticks;
 }
 
-/** True when every value is a whole number. */
+/** True when every value is a whole number (gaps are ignored). */
 export function allIntegers(data: number[][]): boolean {
   for (var s = 0; s < data.length; s++)
     for (var i = 0; i < data[s].length; i++)
-      if (data[s][i] % 1 !== 0) return false;
+      if (isFinite(data[s][i]) && data[s][i] % 1 !== 0) return false;
   return true;
 }
 
@@ -104,14 +134,25 @@ export function svgText(x: number, y: number, cls: string, anchor: string, text:
 
 /** Opening <svg> tag. Hidden from assistive tech when a data table follows. */
 export function svgOpen(width: number, height: number, fontSize: number, ariaLabel: string, withTable: boolean): string {
-  return '<svg xmlns="' + SVG_NS + '" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height +
-    '" font-size="' + fontSize + '" class="chart"' +
+  return '<svg xmlns="' + SVG_NS + '" width="' + esc(width) + '" height="' + esc(height) + '" viewBox="0 0 ' + esc(width) + ' ' + esc(height) +
+    '" font-size="' + esc(fontSize) + '" class="chart"' +
     (withTable ? ' aria-hidden="true"' : ' role="img"' + (ariaLabel ? ' aria-label="' + esc(ariaLabel) + '"' : '')) + '>';
 }
 
-/** Visually hidden data table with the chart's numbers (screen readers, copy, no-CSS). */
+/** Above this many rows the hidden table is left out unless asked for: it would dominate the render time. */
+var MAX_TABLE_ROWS = 500;
+
+/** Whether to render the hidden data table: as configured, or automatically by size. */
+export function useTable(table: boolean | undefined, rows: number): boolean {
+  return table === undefined || table === null ? rows <= MAX_TABLE_ROWS : table !== false;
+}
+
+/**
+ * Visually hidden data table with the chart's numbers (screen readers, copy, no-CSS).
+ * The hiding class is on a wrapper: a <table> ignores a 1px width/height and would stretch the page.
+ */
 export function dataTable(caption: string, head: string[], rows: string[][]): string {
-  var html = '<table class="chart-sr">' + (caption ? '<caption>' + esc(caption) + '</caption>' : '') + '<thead><tr>';
+  var html = '<div class="chart-sr"><table>' + (caption ? '<caption>' + esc(caption) + '</caption>' : '') + '<thead><tr>';
   for (var h = 0; h < head.length; h++) html += '<th scope="col">' + esc(head[h]) + '</th>';
   html += '</tr></thead><tbody>';
   for (var r = 0; r < rows.length; r++) {
@@ -119,7 +160,7 @@ export function dataTable(caption: string, head: string[], rows: string[][]): st
     for (var c = 1; c < rows[r].length; c++) html += '<td>' + esc(rows[r][c]) + '</td>';
     html += '</tr>';
   }
-  return html + '</tbody></table>';
+  return html + '</tbody></table></div>';
 }
 
 /**
@@ -132,6 +173,7 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
   var bg: SVGRectElement | null = null;
   var text: SVGTextElement | null = null;
   var padX = 8, padY = 6, lineH = Math.round(fontSize * 1.4);
+  var shown = '', w = 0, h = 0;
 
   function ensure() {
     if (group) return;
@@ -152,42 +194,52 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
     /** Show lines near (ax, ay): above the point, or to the right of it ('right', for horizontal bars). */
     show: function (lines: TooltipLines, ax: number, ay: number, placement?: 'above' | 'right') {
       ensure();
-      var w = 0;
-      var bold = lines.length > 1;
-      while (text!.firstChild) text!.removeChild(text!.firstChild);
-      for (var i = 0; i < lines.length; i++) {
-        var span = document.createElementNS(SVG_NS, 'tspan');
-        span.setAttribute('x', '' + padX);
-        span.setAttribute('y', '' + Math.round(padY + i * lineH + fontSize * 0.9));
-        if (i === 0 && bold) span.setAttribute('font-weight', '600');
-        span.textContent = lines[i];
-        text!.appendChild(span);
-        var lw = measure(lines[i], i === 0 && bold);
-        if (lw > w) w = lw;
+      var key = lines.join('\n');
+      if (key !== shown) { // same text: only move the tooltip
+        shown = key;
+        w = 0;
+        var bold = lines.length > 1;
+        while (text!.firstChild) text!.removeChild(text!.firstChild);
+        for (var i = 0; i < lines.length; i++) {
+          var span = document.createElementNS(SVG_NS, 'tspan');
+          span.setAttribute('x', '' + padX);
+          span.setAttribute('y', '' + Math.round(padY + i * lineH + fontSize * 0.9));
+          if (i === 0 && bold) span.setAttribute('font-weight', '600');
+          span.textContent = lines[i];
+          text!.appendChild(span);
+          var lw = measure(lines[i], i === 0 && bold);
+          if (lw > w) w = lw;
+        }
+        w += padX * 2;
+        h = (lines.length - 1) * lineH + fontSize + padY * 2 + 2;
+        bg!.setAttribute('width', '' + w);
+        bg!.setAttribute('height', '' + h);
       }
-      w += padX * 2;
-      var h = (lines.length - 1) * lineH + fontSize + padY * 2 + 2;
       var x: number, y: number;
       if (placement === 'right') {
         x = ax + 8; y = ay - h / 2;
         if (x + w > width - 2) x = ax - w - 8;
       } else {
         x = ax - w / 2; y = ay - h - 8;
-        if (y < 2) y = ay + 8;
+        if (y < 2) y = ay + 16; // below, clear of the hover dot
       }
       x = Math.max(2, Math.min(width - w - 2, x));
       y = Math.max(2, Math.min(height - h - 2, y));
-      bg!.setAttribute('width', '' + w);
-      bg!.setAttribute('height', '' + h);
       group!.setAttribute('transform', 'translate(' + Math.round(x) + ',' + Math.round(y) + ')');
       group!.removeAttribute('display');
-      svgEl.appendChild(group!); // keep on top of indicators
+      if (svgEl.lastChild !== group) svgEl.appendChild(group!); // keep on top of indicators
     },
     hide: function () { if (group) group.setAttribute('display', 'none'); }
   };
 }
 
-interface ChartState { cleanup?: () => void; observer?: ResizeObserver }
+/** Returned by every chart function. */
+export interface ChartHandle {
+  /** Removes the chart, its listeners and its resize observer. Does nothing if another chart has replaced it. */
+  destroy(): void;
+}
+
+interface ChartState { cleanup?: () => void; stop?: () => void; resizing?: boolean; handle?: ChartHandle }
 
 /** Per-container state, so a re-render (new data, resize) replaces old listeners and observers. */
 function state(container: HTMLElement): ChartState {
@@ -195,15 +247,45 @@ function state(container: HTMLElement): ChartState {
   return c.__nanochart || (c.__nanochart = {});
 }
 
-/** Call at the start of every render: drops the previous render's listeners. */
-export function resetContainer(container: HTMLElement): void {
+/** Handle for a container that doesn't exist. */
+export var NO_CHART: ChartHandle = { destroy: function () {} };
+
+/**
+ * Call at the start of every render: drops the previous render's listeners.
+ * A new chart also drops the old resize observer (it would redraw the old data);
+ * a resize redraw of the same chart keeps its observer and handle.
+ */
+export function resetContainer(container: HTMLElement): ChartHandle {
   var s = state(container);
   if (s.cleanup) { s.cleanup(); s.cleanup = undefined; }
+  if (s.resizing && s.handle) return s.handle;
+  if (s.stop) { s.stop(); s.stop = undefined; }
+  var handle: ChartHandle = {
+    destroy: function () {
+      if (s.handle !== handle) return;
+      s.handle = undefined;
+      if (s.cleanup) { s.cleanup(); s.cleanup = undefined; }
+      if (s.stop) { s.stop(); s.stop = undefined; }
+      container.innerHTML = '';
+    }
+  };
+  s.handle = handle;
+  return handle;
+}
+
+/**
+ * Single DOM write. A resize redraw replaces only the SVG: the numbers haven't changed,
+ * so the hidden table (most of the nodes) stays as it is.
+ */
+export function writeChart(container: HTMLElement, svgMarkup: string, table: (() => string) | null): void {
+  var old = container.firstElementChild;
+  if (state(container).resizing && old && old.tagName.toLowerCase() === 'svg') old.outerHTML = svgMarkup;
+  else container.innerHTML = svgMarkup + (table ? table() : '');
 }
 
 /**
  * Attaches RAF-throttled hover listeners (mouse + touch).
- * Coordinates are converted to SVG units, so a CSS-scaled chart still hits the right mark.
+ * Coordinates are converted to SVG units, so a scaled or letterboxed chart still hits the right mark.
  */
 export function attachHoverListeners(
   container: HTMLElement,
@@ -211,63 +293,91 @@ export function attachHoverListeners(
   onUpdate: (mx: number, my: number) => void,
   onLeave: () => void
 ): void {
-  var rafPending = false;
+  var frame = 0;
   var lastCX = 0, lastCY = 0;
-  var vb = svgEl.viewBox.baseVal;
 
   function schedule() {
-    if (!rafPending) {
-      rafPending = true;
-      requestAnimationFrame(function () {
-        rafPending = false;
-        var r = svgEl.getBoundingClientRect();
-        if (!r.width || !r.height) return;
-        onUpdate((lastCX - r.left) * (vb.width / r.width), (lastCY - r.top) * (vb.height / r.height));
-      });
-    }
+    if (frame) return;
+    frame = requestAnimationFrame(function () {
+      frame = 0;
+      var m = svgEl.getScreenCTM();
+      var det = m ? m.a * m.d - m.b * m.c : 0;
+      if (!m || !det) return; // not rendered
+      var x = lastCX - m.e, y = lastCY - m.f;
+      onUpdate((m.d * x - m.c * y) / det, (m.a * y - m.b * x) / det);
+    });
   }
+
+  // A move from the same frame must not bring the tooltip back after the pointer has left
+  function cancel() { if (frame) { cancelAnimationFrame(frame); frame = 0; } }
+  function leave() { cancel(); onLeave(); }
 
   function onMouse(e: MouseEvent) { lastCX = e.clientX; lastCY = e.clientY; schedule(); }
   function onTouch(e: TouchEvent) { var t = e.touches[0]; if (!t) return; lastCX = t.clientX; lastCY = t.clientY; schedule(); }
 
   container.addEventListener('mousemove', onMouse, { passive: true });
-  container.addEventListener('mouseleave', onLeave, { passive: true });
+  container.addEventListener('mouseleave', leave, { passive: true });
   container.addEventListener('touchstart', onTouch, { passive: true });
   container.addEventListener('touchmove', onTouch, { passive: true });
-  container.addEventListener('touchend', onLeave, { passive: true });
+  container.addEventListener('touchend', leave, { passive: true });
+  container.addEventListener('touchcancel', leave, { passive: true }); // the touch became a scroll
 
   state(container).cleanup = function () {
+    cancel();
     container.removeEventListener('mousemove', onMouse);
-    container.removeEventListener('mouseleave', onLeave);
+    container.removeEventListener('mouseleave', leave);
     container.removeEventListener('touchstart', onTouch);
     container.removeEventListener('touchmove', onTouch);
-    container.removeEventListener('touchend', onLeave);
+    container.removeEventListener('touchend', leave);
+    container.removeEventListener('touchcancel', leave);
   };
 }
 
 /**
- * Watches the container's parent for width changes and re-renders the chart.
- * One observer per container: a re-render with new data replaces the old one,
- * so a later resize never redraws stale data.
+ * Watches the container for width changes and re-renders the chart.
+ * Observes the container itself, not its parent: a removed chart stops redrawing and can be garbage-collected.
+ * With `lazy`, a chart far outside the viewport waits until it is scrolled near. Only for charts whose
+ * height doesn't depend on the width, so the late redraw never moves the page.
  */
-export function observeResize(
-  container: HTMLElement,
-  render: () => void
-): void {
+export function observeResize(container: HTMLElement, render: () => void, lazy: boolean): void {
   var s = state(container);
-  if (s.observer) { s.observer.disconnect(); s.observer = undefined; }
-  if (typeof ResizeObserver === 'undefined') return;
-  var parent = container.parentElement || container;
-  var lastW = parent.clientWidth;
+  if (s.stop || typeof ResizeObserver === 'undefined') return;
+  var lastW = container.clientWidth;
+  var visible = true, dirty = false, stopped = false;
+  var io: IntersectionObserver | null = null;
+
+  function redraw() {
+    dirty = false;
+    // The redraw may change the container's own height (square pies). Pause until the next frame,
+    // or the browser reports "ResizeObserver loop completed with undelivered notifications".
+    ro.unobserve(container);
+    requestAnimationFrame(function () { if (!stopped) ro.observe(container); });
+    s.resizing = true;
+    try { render(); } finally { s.resizing = false; }
+  }
+
   var ro = new ResizeObserver(function () {
-    var newW = parent.clientWidth;
-    if (newW && newW !== lastW) {
-      lastW = newW;
-      render();
-    }
+    var newW = container.clientWidth;
+    if (!newW || newW === lastW) return;
+    var wasHidden = !lastW;
+    lastW = newW;
+    if (visible || wasHidden) redraw(); else dirty = true;
   });
-  ro.observe(parent);
-  s.observer = ro;
+  ro.observe(container);
+
+  if (lazy && typeof IntersectionObserver !== 'undefined') {
+    io = new IntersectionObserver(function (entries) {
+      visible = entries[entries.length - 1].isIntersecting;
+      if (visible && dirty) redraw();
+    }, { rootMargin: '200px' });
+    io.observe(container);
+  }
+
+  s.stop = function () {
+    stopped = true;
+    ro.disconnect();
+    if (io) io.disconnect();
+  };
 }
 
 /** Options shared by the line and bar charts. */
@@ -282,7 +392,7 @@ export interface AxisOptions {
   seriesLabels?: string[];
   /** Accessible name: caption of the hidden data table, or the SVG's aria-label when `table` is false. */
   ariaLabel?: string;
-  /** Render a visually hidden data table with the numbers. Default true. */
+  /** Render a visually hidden data table with the numbers. Default: up to 500 rows; `true` forces it. */
   table?: boolean;
   /** Show every n-th category label. Default: automatic, so labels never overlap. */
   labelStep?: number;
