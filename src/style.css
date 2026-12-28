@@ -1,5 +1,5 @@
 /* ── nanocharts: pure SVG, positioned with attributes (no inline styles, CSP-safe) ──
-   Shared rules. The --nc-* colours come from the theme that scripts/styles.mjs puts in front.
+   Shared rules. The --nc-* colours come from the theme that scripts/themes.mjs puts in front.
    Pages set --chart-* anywhere (:root, a container…) to override single colours. ── */
 .chart {
   contain: strict;

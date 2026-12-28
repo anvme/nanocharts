@@ -19,6 +19,36 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./bootstrap5": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/bootstrap5.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/bootstrap5.cjs"
+      }
+    },
+    "./bootstrap6": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/bootstrap6.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/bootstrap6.cjs"
+      }
+    },
+    "./tailwind": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/tailwind.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/tailwind.cjs"
+      }
+    },
     "./style.css": {
       "types": "./dist/style.d.ts",
       "default": "./dist/style.css"
@@ -26,30 +56,6 @@
     "./style.min.css": {
       "types": "./dist/style.d.ts",
       "default": "./dist/style.min.css"
-    },
-    "./style.bootstrap5.css": {
-      "types": "./dist/style.d.ts",
-      "default": "./dist/style.bootstrap5.css"
-    },
-    "./style.bootstrap5.min.css": {
-      "types": "./dist/style.d.ts",
-      "default": "./dist/style.bootstrap5.min.css"
-    },
-    "./style.bootstrap6.css": {
-      "types": "./dist/style.d.ts",
-      "default": "./dist/style.bootstrap6.css"
-    },
-    "./style.bootstrap6.min.css": {
-      "types": "./dist/style.d.ts",
-      "default": "./dist/style.bootstrap6.min.css"
-    },
-    "./style.tailwind.css": {
-      "types": "./dist/style.d.ts",
-      "default": "./dist/style.tailwind.css"
-    },
-    "./style.tailwind.min.css": {
-      "types": "./dist/style.d.ts",
-      "default": "./dist/style.tailwind.min.css"
     },
     "./min": {
       "import": {
@@ -82,7 +88,11 @@
   },
   "sideEffects": [
     "**/*.css",
-    "**/*.global.js"
+    "**/*.global.js",
+    "**/bootstrap5.*",
+    "**/bootstrap6.*",
+    "**/tailwind.*",
+    "**/nanocharts.*.min.js"
   ],
   "keywords": [
     "chart",

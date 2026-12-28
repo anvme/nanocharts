@@ -13,7 +13,7 @@ export var SVG_NS: string = 'http://www.w3.org/2000/svg';
 /**
  * Default series palette. Each colour is a CSS custom property with a fallback,
  * so a page can retheme charts from CSS (`--chart-1`…`--chart-8`) without passing `colors`.
- * The stylesheets for Bootstrap and Tailwind set `--nc-1`…`--nc-8` to the framework's own colours; one that is
+ * The builds for Bootstrap and Tailwind set `--nc-1`…`--nc-8` to the framework's own colours; one that is
  * missing in a custom build falls back to ours.
  * The fallbacks have at least 3:1 contrast on both light and dark backgrounds, and neighbours stay
  * distinguishable with colour-vision deficiency, so one set works in both modes.
@@ -192,8 +192,11 @@ export function svgOpen(width: number, height: number, fontSize: number, ariaLab
     (withTable ? ' aria-hidden="true"' : ' role="img"' + (ariaLabel ? ' aria-label="' + esc(ariaLabel) + '"' : '')) + '>';
 }
 
-/** Above this many rows the hidden table is left out unless asked for: it would dominate the render time. */
-var MAX_TABLE_ROWS = 500;
+/**
+ * Above this many rows the hidden table is left out unless asked for. It costs about 5 KB of memory per row in
+ * every browser, and listening to that many numbers helps nobody: the chart's name has a summary instead.
+ */
+var MAX_TABLE_ROWS = 50;
 
 /** Whether to render the hidden data table: as configured, or automatically by size. */
 export function useTable(table: boolean | undefined, rows: number): boolean {
@@ -359,6 +362,41 @@ function createHandle(): { handle: ChartHandle; run?: () => void } {
   return link;
 }
 
+var styles = '';
+
+/** Called by the builds for one framework: their styles are part of the script. */
+export function useStyles(css: string): void { styles = css; }
+
+type StyleRoot = (Document | ShadowRoot) & { __nanocharts?: CSSStyleSheet };
+
+/**
+ * Makes the styles available where the chart is: in the document, and in its shadow root if it has one.
+ * A constructed stylesheet needs no <style> element, so a strict Content-Security-Policy allows it.
+ */
+function adoptStyles(el: HTMLElement): void {
+  if (!styles) return;
+  var doc = el.ownerDocument as StyleRoot & Document;
+  var root = el.getRootNode() as StyleRoot;
+  var roots: StyleRoot[] = root !== doc && 'host' in root ? [doc, root] : [doc];
+  roots.forEach(function (target) {
+    if (!('adoptedStyleSheets' in target)) { // Safari before 16.4
+      if (doc.querySelector('style[data-nanocharts]')) return;
+      var tag = doc.createElement('style');
+      tag.setAttribute('data-nanocharts', '');
+      tag.textContent = styles;
+      doc.head.appendChild(tag);
+      return;
+    }
+    var sheet = doc.__nanocharts;
+    if (!sheet) {
+      sheet = doc.__nanocharts = new (doc.defaultView as Window & typeof globalThis).CSSStyleSheet();
+      sheet.replaceSync(styles);
+    }
+    // Checked for every chart: other code may have replaced the list
+    if (target.adoptedStyleSheets.indexOf(sheet) < 0) target.adoptedStyleSheets = target.adoptedStyleSheets.concat(sheet);
+  });
+}
+
 /** What a chart draws. Built completely, including user callbacks, before the page is touched. */
 export interface Drawing {
   svg: string;
@@ -398,6 +436,7 @@ export function mount(target: string | HTMLElement, configWidth: unknown, fallba
   var found = typeof target === 'string' ? document.getElementById(target) : target;
   if (!found) return NO_CHART;
   var el: Host = found;
+  adoptStyles(el);
   var previous = el.__nanochart;
   var fixed = num(configWidth, 0, 1);
   var width = fixed || contentWidth(el);
@@ -542,7 +581,7 @@ export interface AxisOptions {
   seriesLabels?: string[];
   /** Accessible name: caption of the hidden data table, or the SVG's aria-label when `table` is false. */
   ariaLabel?: string;
-  /** Render a visually hidden data table with the numbers. Default: up to 500 rows; `true` forces it. */
+  /** Render a visually hidden data table with the numbers. Default: up to 50 rows; `true` forces it. */
   table?: boolean;
   /** Show every n-th category label. Default: automatic, so labels never overlap. */
   labelStep?: number;

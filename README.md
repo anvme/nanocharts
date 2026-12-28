@@ -2,12 +2,12 @@
 
 Lightweight SVG charts. Zero dependencies, typed. Line, bar & pie.
 
-- **~8.3 KB** brotli (JS ~7.7 KB + CSS ~0.6–0.7 KB), ~20 KB + 2–3.5 KB minified
-- **Fast** — a small chart takes under 0.5 ms, three lines of 10,000 points about 3–4 ms (measured on a Mac, without the hidden table)
+- **~8.5 KB** brotli, styles included
+- **Fast** — a small chart takes under 0.5 ms, three lines of 10,000 points about 3–4 ms (measured on a Mac)
 - **Pure SVG, no inline styles** — labels and tooltip are SVG positioned with attributes, so charts work under a strict Content-Security-Policy (with `require-trusted-types-for 'script'`, allow the policy: `trusted-types nanocharts`; add `'allow-duplicates'` if the page loads two copies)
-- **Matches your framework** — stylesheets for Bootstrap 5.3, Bootstrap 6 and Tailwind CSS that use the framework's own colours, and a general one for everything else
+- **Matches your framework** — one script for Bootstrap 5.3, Bootstrap 6 or Tailwind CSS that uses the framework's own colours and needs no stylesheet, and a general version for everything else
 - **Readable axes** — "nice" ticks (0, 10, 20…), locale-formatted numbers, category labels thinned automatically so they never overlap, padding sized to fit the labels
-- **Accessible** — a visually hidden data table with the numbers (or an `aria-label` when it is off), and default colours with at least 3:1 contrast in light and dark mode
+- **Accessible** — screen readers get a hidden table with the numbers, or a short summary for charts with more than 50 rows, and default colours with at least 3:1 contrast in light and dark mode
 - **Zero dependencies**
 - **TypeScript** declarations included
 - **Dark mode** — by system setting, class or attribute, also for a part of the page
@@ -22,43 +22,45 @@ Lightweight SVG charts. Zero dependencies, typed. Line, bar & pie.
 npm install @anvme/nanocharts
 ```
 
+### Choose a version
+
+| Your page uses | npm | Script tag | Stylesheet |
+|---|---|---|---|
+| Bootstrap 5.3 | `@anvme/nanocharts/bootstrap5` | `nanocharts.bootstrap5.min.js` | – |
+| Bootstrap 6 (alpha) | `@anvme/nanocharts/bootstrap6` | `nanocharts.bootstrap6.min.js` | – |
+| Tailwind CSS | `@anvme/nanocharts/tailwind` | `nanocharts.tailwind.min.js` | – |
+| Anything else | `@anvme/nanocharts` | `nanocharts.min.global.js` | `style.min.css` |
+
+Use **one** of them. All have the same functions and options, and you don't need to set `colors`.
+
+### npm
+
 ```js
-import { NanoLineChart, NanoBarChart, NanoPieChart } from '@anvme/nanocharts';
-import '@anvme/nanocharts/style.css'; // or the one for your framework, see below
+// Bootstrap 5.3: nothing else to import
+import { NanoLineChart, NanoBarChart, NanoPieChart } from '@anvme/nanocharts/bootstrap5';
 ```
 
-### Choose a stylesheet
-
-Use **one** of them. The script is the same for all.
-
-| Your page uses | Stylesheet | Lines, bars and slices | Grid, text and tooltip |
-|---|---|---|---|
-| Bootstrap 5.3 | `style.bootstrap5.css` | Bootstrap's blue, green, red, cyan, orange, purple, teal, pink | Bootstrap's |
-| Bootstrap 6 (alpha) | `style.bootstrap6.css` | Bootstrap's blue, green, red, cyan, orange, violet, lime, pink | Bootstrap's |
-| Tailwind CSS | `style.tailwind.css` | Tailwind's blue, emerald, red, cyan, orange, violet, lime, pink | Tailwind's grays |
-| Anything else | `style.css` | Our own palette | Neutral grays |
-
-You don't need to set `colors`. After the 8th series the colours start again.
-
-Each one also exists minified, for example `style.bootstrap5.min.css`.
+```js
+// Any other page
+import { NanoLineChart, NanoBarChart, NanoPieChart } from '@anvme/nanocharts';
+import '@anvme/nanocharts/style.css';
+```
 
 ### CDN
 
 ```html
-<!-- one of these -->
+<!-- Bootstrap 5.3 -->
+<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.bootstrap5.min.js"></script>
+
+<!-- or Bootstrap 6 -->
+<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.bootstrap6.min.js"></script>
+
+<!-- or Tailwind CSS -->
+<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.tailwind.min.js"></script>
+
+<!-- or any other page -->
 <link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.min.css" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.bootstrap5.min.css" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.bootstrap6.min.css" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/style.tailwind.min.css" rel="stylesheet">
-
 <script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.1.0/dist/nanocharts.min.global.js"></script>
-```
-
-With Tailwind 4 you can also import it in your CSS file:
-
-```css
-@import "tailwindcss";
-@import "@anvme/nanocharts/style.tailwind.css";
 ```
 
 ## Usage
@@ -124,7 +126,7 @@ Use `null` for a missing value: the line gets a gap, no bar or slice is drawn, a
 | `formatTooltip` | `(label, value, series) => string[]` | label + value | Tooltip lines; the first is bold when there are several. Lines wider than the chart are shortened. Return `[]` for no tooltip |
 | `seriesLabels` | `string[]` | `Series N` | Series names (tooltip, data table) |
 | `ariaLabel` | `string` | `''` | Table caption, or the SVG `aria-label` when there is no table (default: name, range and number of values of each series) |
-| `table` | `boolean` | up to 500 rows | Visually hidden data table. `true` forces it for larger data, which makes rendering much slower |
+| `table` | `boolean` | up to 50 rows | Hidden table with the numbers for screen readers. Larger charts get a short summary as `aria-label` instead. `true` forces the table, which takes about 5 KB of memory per row |
 | `labelStep` | `number` | auto | Show every n-th category label |
 | `tickCount` | `number` | `5` | Approximate number of value ticks |
 | `fontSize` | `number` | `12` | Label and tooltip size in px (font family is inherited) |
@@ -188,7 +190,7 @@ Use `null` for a missing value: the line gets a gap, no bar or slice is drawn, a
 
 ## Colours
 
-Set any of these on `:root`, on a container or on the chart. They work with every stylesheet.
+Set any of these on `:root`, on a container or on the chart. They work with every version.
 
 | Property | Used for |
 |---|---|
@@ -201,11 +203,15 @@ Set any of these on `:root`, on a container or on the chart. They work with ever
 
 ### Framework colours
 
-The Bootstrap and Tailwind stylesheets read the framework's CSS variables, so charts follow your changes to them. The shades are chosen to stay readable (at least 3:1 contrast with the framework's default colours):
+The Bootstrap and Tailwind versions read the framework's CSS variables, so charts follow your changes to them. The shades are chosen to stay readable (at least 3:1 contrast with the framework's default colours):
 
-- **Bootstrap 5.3** has one shade per colour. It is mixed with a quarter of black in light mode and of white in dark mode, so the blue is a little darker than `--bs-blue`. Browsers without `color-mix()` (before Chrome 111, Firefox 113 and Safari 16.2) show our own palette.
-- **Bootstrap 6** has 13 shades: 600 or 700 in light mode, 400 in dark mode.
-- **Tailwind**: 600 in light mode, 400 in dark mode.
+| Version | Series colours, in order | Shade |
+|---|---|---|
+| Bootstrap 5.3 | blue, green, red, cyan, orange, purple, teal, pink | Bootstrap 5 has one per colour. It is mixed with a quarter of black in light mode and of white in dark mode, so the blue is a little darker than `--bs-blue` |
+| Bootstrap 6 | blue, green, red, cyan, orange, violet, lime, pink | 600 or 700 in light mode, 400 in dark mode |
+| Tailwind | blue, emerald, red, cyan, orange, violet, lime, pink | 600 in light mode, 400 in dark mode |
+
+After the 8th series the colours start again. In browsers without `color-mix()` (before Chrome 111, Firefox 113 and Safari 16.2) the Bootstrap 5.3 version shows our own palette.
 
 For the exact colours, or others, set `--chart-1` … `--chart-8`:
 
@@ -221,6 +227,29 @@ Or give one chart the text colour of its container: `colors: ['currentColor']` w
 
 shadcn/ui also uses `--chart-1` … `--chart-5`, so charts pick those up. If yours hold bare HSL numbers (Tailwind 3 setups), pass `colors: ['hsl(var(--chart-1))', …]`.
 
+### Removing unused CSS
+
+Tools like PurgeCSS can't break the charts: the Bootstrap and Tailwind versions need **no classes** of the framework, so there is nothing to put on a safelist. They only read colour variables.
+
+PurgeCSS keeps variables unless you set `variables: true`. If you do, keep these for Bootstrap:
+
+```js
+safelist: { variables: [
+  // Bootstrap 5.3
+  /^--bs-(blue|green|red|cyan|orange|purple|teal|pink)$/,
+  /^--bs-(border|secondary|tertiary|emphasis)-color$/, '--bs-body-bg',
+  // Bootstrap 6
+  /^--bs-(blue|green|red|cyan|orange|violet|lime|pink|gray|white|black)(-\d+)?$/,
+  /^--bs-(border-color|fg-1|fg-3|fg-4|fg-body|bg-body)$/,
+] }
+```
+
+Without them charts still work, but with our colours, and the Bootstrap 5.3 version keeps light-mode text in dark mode.
+
+Tailwind only outputs the colours your page uses. The charts have Tailwind's default colours built in, so that is fine. If you changed a colour, put it in `@theme static { … }` so that charts see it.
+
+If you use the general version and run `style.css` through such a tool, keep everything that starts with `chart`: `safelist: [/^chart/, 'dark', 'light']`. The charts add those classes later, so the tool can't find them in your HTML.
+
 ### Custom Bootstrap builds
 
 A Bootstrap you compile yourself may not have every colour:
@@ -230,36 +259,36 @@ A Bootstrap you compile yourself may not have every colour:
 | A colour is changed (`$green: …`) | Your colour |
 | A colour is removed from `$colors` | Our own colour for that series, Bootstrap's for the others |
 | Bootstrap 6 from source, without the `bs-` prefix | Works, the names are read with and without it |
-| Bootstrap 5 with another `$prefix` | Nothing is found: series use our palette, and text and grid stay in light colours even in dark mode. Use `style.css` instead, it follows `data-bs-theme` too |
+| Bootstrap 5 with another `$prefix` | Nothing is found: series use our palette, and text and grid stay in light colours even in dark mode. Use the general version instead, it follows `data-bs-theme` too |
 
 To see what your build has, look for `--bs-blue` (Bootstrap 5) or `--bs-blue-600` (Bootstrap 6) in its CSS.
 
 ## Dark mode
 
-| Stylesheet | Dark when | Force a mode, on the page or any part of it |
+| Version | Dark when | Force a mode, on the page or any part of it |
 |---|---|---|
-| `style.bootstrap5.css` | Bootstrap is dark | `data-bs-theme="dark"` / `"light"` |
-| `style.bootstrap6.css` | Bootstrap is dark (by default the system setting) | `data-bs-theme="dark"` / `"light"` |
-| `style.tailwind.css`, `style.css` | The system is dark | class `dark` / `light` or `chart-dark` / `chart-light`, or `data-theme` / `data-bs-theme` = `"dark"` / `"light"` |
+| Bootstrap 5.3 | Bootstrap is dark | `data-bs-theme="dark"` / `"light"` |
+| Bootstrap 6 | Bootstrap is dark (by default the system setting) | `data-bs-theme="dark"` / `"light"` |
+| Tailwind, general | The system is dark | class `dark` / `light` or `chart-dark` / `chart-light`, or `data-theme` / `data-bs-theme` = `"dark"` / `"light"` |
 
 If your Tailwind site switches with a `dark` class, set `light` on `<html>` in light mode. Otherwise charts are dark for visitors whose system is dark.
 
 ## Many charts on a page
 
-The hidden data table is most of a chart's memory: 30 charts of 2 × 100 points keep about 17 MB with it and 3 MB without (measured in Chrome). On dashboards that show the numbers elsewhere, use `table: false` and give each chart an `ariaLabel`.
+The hidden table takes about 5 KB of memory per row, in every visitor's browser. That is why charts with more than 50 rows get a summary instead. On dashboards with many small charts that also show the numbers elsewhere, use `table: false` and give each chart an `ariaLabel`.
 
 ## Browser support
 
-Tested in current Chrome, Firefox and Safari, and on iPhone and iPad. `style.bootstrap6.css` needs `light-dark()` (Chrome 123, Firefox 120, Safari 17.5), like Bootstrap 6 itself. No Internet Explorer.
+Tested in current Chrome, Firefox and Safari, and on iPhone and iPad. The Bootstrap 6 version needs `light-dark()` (Chrome 123, Firefox 120, Safari 17.5), like Bootstrap 6 itself. No Internet Explorer.
 
 ## Upgrading from 1.0
 
 - `import` no longer sets `window.NanoLineChart`, `window.NanoBarChart` and `window.NanoPieChart`. Use the named imports, or `import '@anvme/nanocharts/iife'` if you need the globals. The CDN script still sets them.
-- The default colours changed, and depend on the stylesheet. Set `--chart-1` … `--chart-8` or `colors` to keep your own.
+- The default colours changed, and depend on the version you use. Set `--chart-1` … `--chart-8` or `colors` to keep your own.
 - `strokeWidth` now works together with the stylesheet, so charts that already set it may look different.
 - Drawing with empty data now clears the container. Before, it did nothing.
-- Labels and the tooltip are SVG now, and the hidden data table is on by default (up to 500 rows).
-- There are separate stylesheets for Bootstrap and Tailwind. `style.css` still works on any page.
+- Labels and the tooltip are SVG now, and the hidden data table is on by default (up to 50 rows).
+- There are separate versions for Bootstrap and Tailwind that need no stylesheet of ours. `style.css` with the general script still works on any page.
 
 ## License
 

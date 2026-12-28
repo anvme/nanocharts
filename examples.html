@@ -684,20 +684,23 @@
       <h6>npm / yarn / pnpm</h6>
       <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-bash">npm install @anvme/nanocharts</code></pre>
       <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-javascript">import { NanoLineChart, NanoBarChart, NanoPieChart } from '@anvme/nanocharts';
-import '@anvme/nanocharts/style.css';</code></pre>
+import '@anvme/nanocharts/style.css';
+
+// Bootstrap 5.3: one import, no stylesheet
+import { NanoLineChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
       <h6>CDN (no build step)</h6>
       <pre class="mb-0 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css" rel="stylesheet"&gt;
 &lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js"&gt;&lt;/script&gt;</code></pre>
-      <h6 class="mt-3">Stylesheets</h6>
-      <p class="mb-2">Use one. The script is the same for all, and charts need no <code>colors</code>.</p>
+      <h6 class="mt-3">Versions</h6>
+      <p class="mb-2">Use one. The Bootstrap and Tailwind versions need no stylesheet, and charts need no <code>colors</code>.</p>
       <div class="table-responsive">
         <table class="table table-sm table-striped mb-0 small">
-          <thead><tr><th>Your page uses</th><th>Stylesheet</th></tr></thead>
+          <thead><tr><th>Your page uses</th><th>Files</th></tr></thead>
           <tbody>
-            <tr><td>Bootstrap 5.3</td><td><code>style.bootstrap5.min.css</code></td></tr>
-            <tr><td>Bootstrap 6 (alpha)</td><td><code>style.bootstrap6.min.css</code></td></tr>
-            <tr><td>Tailwind CSS</td><td><code>style.tailwind.min.css</code></td></tr>
-            <tr><td>Anything else</td><td><code>style.min.css</code></td></tr>
+            <tr><td>Bootstrap 5.3</td><td><code>nanocharts.bootstrap5.min.js</code></td></tr>
+            <tr><td>Bootstrap 6 (alpha)</td><td><code>nanocharts.bootstrap6.min.js</code></td></tr>
+            <tr><td>Tailwind CSS</td><td><code>nanocharts.tailwind.min.js</code></td></tr>
+            <tr><td>Anything else</td><td><code>nanocharts.min.global.js</code> + <code>style.min.css</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -738,7 +741,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
             <tr><td class="ps-3"><code>labelStep</code></td><td><code>number</code></td><td>auto</td><td class="pe-3">Show every n-th category label.</td></tr>
             <tr><td class="ps-3"><code>fontSize</code></td><td><code>number</code></td><td><code>12</code></td><td class="pe-3">Label and tooltip size in px.</td></tr>
             <tr><td class="ps-3"><code>padding</code></td><td><code>Partial&lt;Padding&gt;</code></td><td>auto</td><td class="pe-3">Space around the plot, per side.</td></tr>
-            <tr><td class="ps-3"><code>table</code></td><td><code>boolean</code></td><td>up to 500 rows</td><td class="pe-3">Hidden data table for screen readers.</td></tr>
+            <tr><td class="ps-3"><code>table</code></td><td><code>boolean</code></td><td>up to 50 rows</td><td class="pe-3">Hidden data table for screen readers. Larger charts get a summary.</td></tr>
             <tr><td class="ps-3"><code>ariaLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">Accessible name.</td></tr>
           </tbody>
         </table>
@@ -775,7 +778,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
             <tr><td class="ps-3"><code>labelStep</code></td><td><code>number</code></td><td>auto</td><td class="pe-3">Show every n-th category label.</td></tr>
             <tr><td class="ps-3"><code>fontSize</code></td><td><code>number</code></td><td><code>12</code></td><td class="pe-3">Label and tooltip size in px.</td></tr>
             <tr><td class="ps-3"><code>padding</code></td><td><code>Partial&lt;Padding&gt;</code></td><td>auto</td><td class="pe-3">Space around the plot, per side.</td></tr>
-            <tr><td class="ps-3"><code>table</code></td><td><code>boolean</code></td><td>up to 500 rows</td><td class="pe-3">Hidden data table for screen readers.</td></tr>
+            <tr><td class="ps-3"><code>table</code></td><td><code>boolean</code></td><td>up to 50 rows</td><td class="pe-3">Hidden data table for screen readers. Larger charts get a summary.</td></tr>
             <tr><td class="ps-3"><code>ariaLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">Accessible name.</td></tr>
           </tbody>
         </table>
@@ -802,7 +805,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
             <tr><td class="ps-3"><code>formatTooltip</code></td><td><code>(label, value, percent) =&gt; string[]</code></td><td>label + value (%)</td><td class="pe-3">Tooltip lines. Return <code>[]</code> for no tooltip.</td></tr>
             <tr><td class="ps-3"><code>locale</code></td><td><code>string</code></td><td>browser</td><td class="pe-3">Locale of the numbers.</td></tr>
             <tr><td class="ps-3"><code>fontSize</code></td><td><code>number</code></td><td><code>12</code></td><td class="pe-3">Label and tooltip size in px.</td></tr>
-            <tr><td class="ps-3"><code>table</code></td><td><code>boolean</code></td><td>up to 500 rows</td><td class="pe-3">Hidden data table for screen readers.</td></tr>
+            <tr><td class="ps-3"><code>table</code></td><td><code>boolean</code></td><td>up to 50 rows</td><td class="pe-3">Hidden data table for screen readers. Larger charts get a summary.</td></tr>
             <tr><td class="ps-3"><code>ariaLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">Accessible name.</td></tr>
           </tbody>
         </table>
@@ -814,7 +817,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
   <div class="card mb-4">
     <div class="card-header"><span>Theming &amp; Dark Mode</span></div>
     <div class="card-body">
-      <p class="mb-2">The Bootstrap stylesheets follow Bootstrap&rsquo;s own mode. The general and the Tailwind one follow the system. Force a mode on the page or any part of it with:</p>
+      <p class="mb-2">The Bootstrap versions follow Bootstrap&rsquo;s own mode. The general and the Tailwind one follow the system. Force a mode on the page or any part of it with:</p>
       <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;!-- Bootstrap 5.3 and 6 --&gt;
 &lt;html data-bs-theme="dark"&gt;
 
@@ -826,7 +829,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
   &lt;div id="chart"&gt;&lt;/div&gt;
 &lt;/div&gt;</code></pre>
       <h6>CSS Custom Properties</h6>
-      <p class="mb-2 text-body-secondary small">Set them on <code>:root</code>, a container or the chart. The defaults shown are those of the general stylesheet.</p>
+      <p class="mb-2 text-body-secondary small">Set them on <code>:root</code>, a container or the chart. The defaults shown are those of the general version.</p>
       <div class="table-responsive">
         <table class="table table-sm table-striped mb-0 small">
           <thead><tr><th class="ps-3">Property</th><th>Light default</th><th class="pe-3">Description</th></tr></thead>
@@ -866,7 +869,7 @@ import '@anvme/nanocharts/style.css';</code></pre>
   <div class="card mb-4">
     <div class="card-header"><span>Browser Support</span></div>
     <div class="card-body">
-      <p class="mb-0">Current Chrome, Edge, Firefox and Safari, also on iPhone and iPad. No Internet Explorer. The Bootstrap 6 stylesheet needs <code>light-dark()</code>, like Bootstrap 6 itself.</p>
+      <p class="mb-0">Current Chrome, Edge, Firefox and Safari, also on iPhone and iPad. No Internet Explorer. The Bootstrap 6 version needs <code>light-dark()</code>, like Bootstrap 6 itself.</p>
     </div>
   </div>
 
