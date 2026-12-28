@@ -45,7 +45,7 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
 function add(a: number, b: number): number { return Math.max(-Number.MAX_VALUE, Math.min(Number.MAX_VALUE, a + b)); }
 
 function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig): Drawing | null {
-  var series = readSeries(container, chartWidth, config);
+  var series = readSeries(container, chartWidth, config, config.horizontal === true ? config.xLabel : config.yLabel);
   if (!series) return null;
   var chart = series; // not null, also inside the functions below
   var data = series.data, labels = series.labels, colors = series.colors, measure = series.measure;
@@ -75,7 +75,7 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
     top: showTicks && !horizontal ? Math.ceil(fontSize / 2) + 2 : 4,
     right: !horizontal ? 2 : showTicks ? Math.ceil(measure(axis.labels[axis.labels.length - 1]) / 2) + 2 : 4,
     bottom: showTicks ? fontSize + 12 : 4,
-    left: showTicks ? (horizontal ? maxWidth(labels, measure) + 10 : maxWidth(axis.labels, measure) + 8) : horizontal ? 4 : 2
+    left: showTicks ? (horizontal ? Math.max(maxWidth(labels, measure) + 10, Math.ceil(measure(axis.labels[0]) / 2) + 2) : maxWidth(axis.labels, measure) + 8) : horizontal ? 4 : 2
   });
 
   var totalBars = seriesCount * catCount;
@@ -198,6 +198,16 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
       tip.hide();
     }
 
+    /** Whether the pointer is level with one of the category's bars. */
+    function covers(category: number, mx: number, my: number): boolean {
+      for (var s = 0; s < seriesCount; s++) {
+        var i = s * catCount + category;
+        var at = horizontal ? my - barY[i] : mx - barX[i];
+        if (at >= 0 && at < (horizontal ? barH[i] : barW[i])) return true;
+      }
+      return false;
+    }
+
     function move(mx: number, my: number) {
       if (mx < plot.left || mx > plot.right || my < plot.top || my > plot.bottom) return hide();
 
@@ -206,6 +216,11 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
       var nearCat = (((horizontal ? my - plot.top : mx - plot.left) / groupSize) | 0);
       if (nearCat >= catCount) nearCat = catCount - 1;
       if (nearCat < 0) nearCat = 0;
+      // Bars are drawn on whole pixels, so a narrow one may reach into the next category's space
+      if (!covers(nearCat, mx, my)) {
+        if (nearCat > 0 && covers(nearCat - 1, mx, my)) nearCat--;
+        else if (nearCat < catCount - 1 && covers(nearCat + 1, mx, my)) nearCat++;
+      }
 
       var alongY = horizontal !== stacked;
       var bestIdx = -1, bestDist = Infinity;
@@ -237,7 +252,6 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
       } else {
         highlight.setAttribute('display', 'none');
       }
-
 
       if (horizontal) {
         tip.show(lines, v < 0 ? barX[bestIdx] : barX[bestIdx] + barW[bestIdx], barY[bestIdx] + (barH[bestIdx] >> 1), 'right');

@@ -1,6 +1,6 @@
 import type { ChartHandle, Drawing, HoverHandlers, TooltipLines } from './shared';
 import {
-  dataTable, esc, maxWidth, mount, num, numberFormatter, palette, SVG_NS, svgOpen, svgTooltip, textMeasurer,
+  dataTable, esc, maxWidth, mount, num, numberFormatter, palette, readLabels, SVG_NS, svgOpen, svgTooltip, textMeasurer,
   toNumbers, useTable
 } from './shared';
 
@@ -50,7 +50,6 @@ export function NanoPieChart(target: string | HTMLElement, config: PieChartConfi
 }
 
 function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig): Drawing | null {
-  var labels = config.labels;
   var colors = palette(config.colors);
   var isDonut = config.donut === true;
   var donutWidth = num(config.donutWidth, 60, 0);
@@ -62,8 +61,9 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
 
   var measure = textMeasurer(container, fontSize);
   var chartHeight = num(config.height, chartWidth, 1);
-  var sliceCount = Math.min(config.data.length, labels.length);
+  var sliceCount = Math.min(config.data.length, config.labels.length);
   if (!sliceCount) return null;
+  var labels = readLabels(config.labels, sliceCount);
   var data = toNumbers(config.data, sliceCount); // NaN = missing
   var withTable = useTable(config.table, sliceCount);
   var i: number;
@@ -72,8 +72,12 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
   // Missing and negative values have no slice
   function amount(s: number): number { return data[s] > 0 ? data[s] : 0; }
   var total = 0, largest = 0;
-  for (i = 0; i < sliceCount; i++) largest = Math.max(largest, amount(i));
-  for (i = 0; i < sliceCount; i++) total += amount(i) / largest; // in parts of the largest: can't overflow
+  for (i = 0; i < sliceCount; i++) { total += amount(i); largest = Math.max(largest, amount(i)); }
+  var unit = 1;
+  if (total === Infinity) { // too large to add up: count in parts of the largest
+    unit = largest;
+    for (total = 0, i = 0; i < sliceCount; i++) total += amount(i) / unit;
+  }
   var fmt = numberFormatter(config.locale, config.formatValue);
 
   var startAngles = new Float64Array(sliceCount);
@@ -84,14 +88,14 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
 
   for (i = 0; i < sliceCount; i++) {
     startAngles[i] = angle;
-    shares[i] = total > 0 ? amount(i) / largest / total : 0;
+    shares[i] = total > 0 ? amount(i) / unit / total : 0;
     angle += shares[i] * TWO_PI;
     endAngles[i] = angle;
     labelTexts.push(labels[i] + ' ' + pct.format(shares[i]));
   }
 
   // Radius leaves room for the outside labels that are drawn (measured, not guessed)
-  function hasLabel(s: number): boolean { return shares[s] >= 0.05; } // no labels for tiny slices
+  function hasLabel(s: number): boolean { return shares[s] > 0.0499999; } // no labels for tiny slices
   var centerX = chartWidth / 2;
   var centerY = chartHeight / 2;
   var labelGap = 10;
@@ -101,36 +105,35 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
   outerR = Math.max(outerR, 20);
   var innerR = isDonut ? Math.max(outerR - donutWidth, 0) : 0;
 
+  function point(r: number, a: number): string {
+    return (centerX + r * Math.cos(a)).toFixed(2) + ',' + (centerY + r * Math.sin(a)).toFixed(2);
+  }
+  // In two halves: one arc can't go (almost) all the way round, as its ends would meet
+  function arc(r: number, from: number, to: number): string {
+    var flags = 'A' + r + ',' + r + ' 0 0 ' + (to > from ? 1 : 0) + ' ';
+    return flags + point(r, (from + to) / 2) + flags + point(r, to);
+  }
   function slicePath(s: number): string {
-    var cos1 = Math.cos(startAngles[s]), sin1 = Math.sin(startAngles[s]);
-    var cos2 = Math.cos(endAngles[s]), sin2 = Math.sin(endAngles[s]);
-    var largeArc = endAngles[s] - startAngles[s] > Math.PI ? 1 : 0;
-    var ox1 = centerX + outerR * cos1, oy1 = centerY + outerR * sin1;
-    var ox2 = centerX + outerR * cos2, oy2 = centerY + outerR * sin2;
-    // A full circle can't be one arc: split it
-    if (endAngles[s] - startAngles[s] >= TWO_PI - 0.01) {
-      var outer = 'M' + (centerX - outerR) + ',' + centerY + 'a' + outerR + ',' + outerR + ' 0 1 1 ' + (2 * outerR) + ',0a' + outerR + ',' + outerR + ' 0 1 1 ' + (-2 * outerR) + ',0Z';
-      return innerR
-        ? outer + 'M' + (centerX - innerR) + ',' + centerY + 'a' + innerR + ',' + innerR + ' 0 1 0 ' + (2 * innerR) + ',0a' + innerR + ',' + innerR + ' 0 1 0 ' + (-2 * innerR) + ',0Z'
-        : outer;
-    }
-    if (isDonut) {
-      var ix1 = centerX + innerR * cos1, iy1 = centerY + innerR * sin1;
-      var ix2 = centerX + innerR * cos2, iy2 = centerY + innerR * sin2;
-      return 'M' + ox1.toFixed(2) + ',' + oy1.toFixed(2)
-        + 'A' + outerR + ',' + outerR + ' 0 ' + largeArc + ' 1 ' + ox2.toFixed(2) + ',' + oy2.toFixed(2)
-        + 'L' + ix2.toFixed(2) + ',' + iy2.toFixed(2)
-        + 'A' + innerR + ',' + innerR + ' 0 ' + largeArc + ' 0 ' + ix1.toFixed(2) + ',' + iy1.toFixed(2)
-        + 'Z';
-    }
-    return 'M' + centerX.toFixed(2) + ',' + centerY.toFixed(2)
-      + 'L' + ox1.toFixed(2) + ',' + oy1.toFixed(2)
-      + 'A' + outerR + ',' + outerR + ' 0 ' + largeArc + ' 1 ' + ox2.toFixed(2) + ',' + oy2.toFixed(2)
-      + 'Z';
+    var from = startAngles[s], to = endAngles[s];
+    var outer = point(outerR, from) + arc(outerR, from, to);
+    if (to - from > TWO_PI - 1e-9) // the only slice: no edges
+      return 'M' + outer + 'Z' + (innerR ? 'M' + point(innerR, to) + arc(innerR, to, from) + 'Z' : '');
+    return innerR
+      ? 'M' + outer + 'L' + point(innerR, to) + arc(innerR, to, from) + 'Z'
+      : 'M' + centerX.toFixed(2) + ',' + centerY.toFixed(2) + 'L' + outer + 'Z';
+  }
+
+  // Accessible name without a table: the largest slices first
+  function describe(): string {
+    var drawn: number[] = [];
+    for (var s = 0; s < sliceCount; s++) if (shares[s]) drawn.push(s);
+    drawn.sort(function (a, b) { return shares[b] - shares[a]; });
+    return drawn.slice(0, 10).map(function (s) { return labels[s] + ' ' + pct1.format(shares[s]); }).join(', ')
+      + (drawn.length > 10 ? '… (' + drawn.length + ')' : '') || '–';
   }
 
   // ── Phase 2: Build SVG string ──
-  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || (withTable ? '' : labelTexts.slice(0, 10).join(', ') + (sliceCount > 10 ? '… (' + sliceCount + ')' : '')), withTable);
+  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || (withTable ? '' : describe()), withTable);
 
   for (i = 0; i < sliceCount; i++) {
     if (!shares[i]) continue;
@@ -190,19 +193,20 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
       }
       if (hitSlice === -1) return hide();
 
+      var changed = hitSlice !== lastSlice;
+      if (changed) {
+        lines = config.formatTooltip
+          ? config.formatTooltip(labels[hitSlice], data[hitSlice], shares[hitSlice] * 100)
+          : [labels[hitSlice], fmt(data[hitSlice]) + ' (' + pct1.format(shares[hitSlice]) + ')'];
+        lastSlice = hitSlice; // after the user's formatter: if it throws, the next move tries again
+      }
       if (!highlight) {
         highlight = document.createElementNS(SVG_NS, 'path') as SVGPathElement;
         highlight.setAttribute('class', 'chart-indicator');
         if (isDonut) highlight.setAttribute('fill-rule', 'evenodd');
         svgEl.appendChild(highlight);
       }
-      if (hitSlice !== lastSlice) {
-        highlight.setAttribute('d', slicePath(hitSlice));
-        lines = config.formatTooltip
-          ? config.formatTooltip(labels[hitSlice], data[hitSlice], shares[hitSlice] * 100)
-          : [labels[hitSlice], fmt(data[hitSlice]) + ' (' + pct1.format(shares[hitSlice]) + ')'];
-        lastSlice = hitSlice;
-      }
+      if (changed) highlight.setAttribute('d', slicePath(hitSlice));
       highlight.removeAttribute('display');
 
       tip.show(lines, mx, my - 6, 'above');

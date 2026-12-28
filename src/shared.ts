@@ -42,6 +42,13 @@ export function toNumbers(values: ArrayLike<unknown>, count: number): number[] {
   return out;
 }
 
+/** The labels to draw. A missing one is empty. */
+export function readLabels(labels: string[], count: number): string[] {
+  var out: string[] = [];
+  for (var i = 0; i < count; i++) out.push(labels[i] === undefined || labels[i] === null ? '' : labels[i]);
+  return out;
+}
+
 /** Number of categories to draw: those that have a label and at least one series long enough to reach them. */
 export function categoryCount(data: ArrayLike<unknown>[], labels: string[]): number {
   var longest = 0;
@@ -139,7 +146,7 @@ export function textMeasurer(container: HTMLElement, fontSize: number): (text: s
   var family = getComputedStyle(container).fontFamily || 'system-ui, sans-serif';
   if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
   return function (text: string, bold?: boolean) {
-    if (!measureCtx) return text.length * fontSize * 0.6;
+    if (!measureCtx) return String(text).length * fontSize * 0.6;
     measureCtx.font = (bold ? '600 ' : '400 ') + fontSize + 'px ' + family;
     return Math.ceil(measureCtx.measureText(text).width);
   };
@@ -163,7 +170,7 @@ export function labelStep(labels: string[], slot: number, measure: (t: string) =
     var widest = 0;
     for (var i = 0; i < labels.length; i += step) widest = Math.max(widest, measure(labels[i]));
     var needed = Math.ceil((widest + gap) / slot);
-    if (needed <= step) return step;
+    if (!(needed > step)) return step;
     step = needed;
   }
 }
@@ -240,6 +247,15 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
   var padX = 8, padY = 6, lineH = Math.round(fontSize * 1.4);
   var shown = '', w = 0, h = 0; // `shown`: the lines drawn now
 
+  /** The text, shortened to fit into the chart. */
+  function fit(line: string, bold: boolean): string {
+    var room = width - 2 * padX - 4;
+    if (measure(line, bold) <= room) return line;
+    var end = String(line).length;
+    while (end > 0 && measure(String(line).slice(0, end) + '…', bold) > room) end--;
+    return String(line).slice(0, end) + '…';
+  }
+
   function ensure() {
     if (group) return;
     group = document.createElementNS(SVG_NS, 'g') as SVGGElement;
@@ -272,9 +288,10 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
           span.setAttribute('x', '' + padX);
           span.setAttribute('y', '' + Math.round(padY + i * lineH + fontSize * 0.9));
           if (i === 0 && bold) span.setAttribute('font-weight', '600');
-          span.textContent = lines[i];
+          var line = fit(lines[i], i === 0 && bold);
+          span.textContent = line;
           text!.appendChild(span);
-          var lw = measure(lines[i], i === 0 && bold);
+          var lw = measure(line, i === 0 && bold);
           if (lw > w) w = lw;
         }
         w += padX * 2;
@@ -321,6 +338,15 @@ function trusted(markup: string): string {
     } catch (e) { /* not allowed, or a second copy of the library */ }
   }
   return policy ? policy.createHTML(markup) : markup;
+}
+
+/**
+ * A handle that lets go of its chart: once the chart is removed or replaced, a handle that is still
+ * kept somewhere holds on to nothing. Outside `mount`, or it would share the scope of the whole chart.
+ */
+function createHandle(): { handle: ChartHandle; run?: () => void } {
+  var link: { handle: ChartHandle; run?: () => void } = { handle: { destroy: function () { if (link.run) link.run(); } } };
+  return link;
 }
 
 /** What a chart draws. Built completely, including user callbacks, before the page is touched. */
@@ -370,8 +396,11 @@ export function mount(target: string | HTMLElement, configWidth: unknown, fallba
   var stopHover: (() => void) | undefined;
   var ro: ResizeObserver | undefined, io: IntersectionObserver | undefined;
 
+  var link = createHandle();
+
   function release() {
     stopped = true;
+    link.run = undefined;
     if (stopHover) stopHover();
     if (ro) ro.disconnect();
     if (io) io.disconnect();
@@ -411,6 +440,12 @@ export function mount(target: string | HTMLElement, configWidth: unknown, fallba
     render();
   }
 
+  link.run = function () {
+    if (el.__nanochart !== release) return;
+    release();
+    el.__nanochart = undefined;
+    el.textContent = '';
+  };
   el.__nanochart = release;
   try {
     render();
@@ -437,14 +472,7 @@ export function mount(target: string | HTMLElement, configWidth: unknown, fallba
     }
   }
 
-  return {
-    destroy: function () {
-      if (el.__nanochart !== release) return;
-      release();
-      el.__nanochart = undefined;
-      el.textContent = '';
-    }
-  };
+  return link.handle;
 }
 
 /**

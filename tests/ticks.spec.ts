@@ -16,6 +16,8 @@ test('niceTicks covers the data with clean, evenly spaced ticks', () => {
     expect(ticks.length, info).toBeGreaterThan(1);
     expect(ticks.length, info).toBeLessThan(9);
     const step = ticks[1] - ticks[0];
+    expect(step, info).toBeGreaterThan(0);
+    expect(ticks[ticks.length - 1], info).toBeGreaterThanOrEqual(max - step * 1e-6);
     if (ticks.length === 2 && ticks[0] === min) continue; // too small for even steps: the two end points
     for (let t = 1; t < ticks.length; t++) {
       expect(Number.isFinite(ticks[t]), info).toBe(true);

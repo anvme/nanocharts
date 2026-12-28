@@ -49,7 +49,7 @@ function densePath(xs: Float64Array, ys: Float64Array, offset: number, from: num
 }
 
 function draw(container: HTMLElement, chartWidth: number, config: LineChartConfig): Drawing | null {
-  var series = readSeries(container, chartWidth, config);
+  var series = readSeries(container, chartWidth, config, config.yLabel);
   if (!series) return null;
   var chart = series; // not null, also inside the functions below
   var data = series.data, labels = series.labels, colors = series.colors, measure = series.measure, showTicks = series.showTicks;
@@ -81,6 +81,8 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
   });
   var stepX = pointCount > 1 ? plot.width / (pointCount - 1) : 0;
 
+  // Keeps the bends of a smooth line from leaving the plot
+  function inPlot(y: number): number { return round1(Math.max(plot.top, Math.min(plot.bottom, y))); }
   function yOf(value: number): number { return plot.bottom - ratio(value, axis.min, axis.max) * plot.height; }
   var coordsX = new Float64Array(pointCount); // the same for every series
   var coordsY = new Float64Array(seriesCount * pointCount);
@@ -103,6 +105,7 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
       if (to === from) continue;
 
       var pathData = 'M' + coordsX[from] + ',' + coordsY[ci + from];
+      var dense = !smooth && to - from > 8 * (coordsX[to - 1] - coordsX[from]) + 8; // at least 4 points per half pixel
       if (to - from === 1) {
         pathData += 'h0'; // a lone point: the round line cap draws a dot
       } else if (smooth) {
@@ -114,18 +117,16 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
           var nextX = coordsX[pointIndex + 1], nextY = coordsY[ci + pointIndex + 1];
           var prevX = coordsX[prevI], prevY = coordsY[ci + prevI];
           var next2X = coordsX[next2I], next2Y = coordsY[ci + next2I];
-          pathData += 'C' + round1(curX + (nextX - prevX) / 6) + ',' + round1(curY + (nextY - prevY) / 6)
-            + ' ' + round1(nextX - (next2X - curX) / 6) + ',' + round1(nextY - (next2Y - curY) / 6)
+          pathData += 'C' + round1(curX + (nextX - prevX) / 6) + ',' + inPlot(curY + (nextY - prevY) / 6)
+            + ' ' + round1(nextX - (next2X - curX) / 6) + ',' + inPlot(nextY - (next2Y - curY) / 6)
             + ' ' + nextX + ',' + nextY;
         }
-      } else if (to - from > 8 * (coordsX[to - 1] - coordsX[from]) + 8) { // at least 4 points per half pixel
-        pathData += densePath(coordsX, coordsY, ci, from, to);
-      } else {
+      } else if (!dense || areaFill) { // the area needs every point: its size depends on them all
         for (pointIndex = from + 1; pointIndex < to; pointIndex++)
           pathData += 'L' + coordsX[pointIndex] + ',' + coordsY[ci + pointIndex];
       }
 
-      linePath += pathData;
+      linePath += dense ? 'M' + coordsX[from] + ',' + coordsY[ci + from] + densePath(coordsX, coordsY, ci, from, to) : pathData;
       if (areaFill && to - from > 1)
         areaPath += pathData + 'L' + coordsX[to - 1] + ',' + plot.bottom + 'L' + coordsX[from] + ',' + plot.bottom + 'Z';
     }

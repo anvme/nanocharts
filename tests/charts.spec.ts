@@ -953,24 +953,28 @@ test.describe('dense lines', () => {
       const values = Array.from({ length: 10000 }, (_, i) => i);
       window.NanoLineChart('c', { data: [values], labels: values.map(v => 'p' + v), formatValue: String });
     });
-    await chart.mouse.move(300, 170);
-    const [label, value] = await tooltip(chart);
-    expect(label).toBe('p' + value);
-    expect(Number(value)).toBeGreaterThan(4000);
+    const [left, right] = await chart.evaluate(() => document.querySelector('.chart-grid')!.getAttribute('d')!.match(/M([\d.]+),[\d.]+H([\d.]+)/)!.slice(1).map(Number));
+    for (const x of [100, 300, 500]) {
+      await chart.mouse.move(x, 170);
+      const expected = String(Math.round((x - left) / (right - left) * 9999));
+      expect(await tooltip(chart)).toEqual(['p' + expected, expected]);
+    }
   });
 });
 
 test.describe('Trusted Types', () => {
   /** A page that enforces Trusted Types. Scripts come from files, as inline script text is a protected sink too. */
-  const open = async (page: Page, allow: string, copies = 1) => {
+  const open = async (page: Page, allow: string, scripts = '<script src="/lib.js"></script>') => {
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.route('http://trusted.localhost/**', route => route.request().url().endsWith('.js')
+    await page.route('http://trusted.localhost/**', route => route.request().url().endsWith('keep.js')
+      ? route.fulfill({ body: 'window.first = window.NanoLineChart;', contentType: 'text/javascript' })
+      : route.request().url().endsWith('.js')
       ? route.fulfill({ path: JS, contentType: 'text/javascript' })
       : route.fulfill({
         contentType: 'text/html',
         headers: { 'content-security-policy': `require-trusted-types-for 'script'; trusted-types ${allow}` },
-        body: '<!DOCTYPE html><body style="margin:0"><div id="p" style="width:600px"><div id="c"></div></div>' + '<script src="/lib.js"></script>'.repeat(copies),
+        body: '<!DOCTYPE html><body style="margin:0"><div id="p" style="width:600px"><div id="c"></div></div>' + scripts,
       }));
     await page.goto('http://trusted.localhost/');
     return errors;
@@ -993,10 +997,18 @@ test.describe('Trusted Types', () => {
     expect(errors).toEqual([]);
   });
 
-  test('two copies of the library need allow-duplicates', async ({ page }) => {
-    await open(page, "nanocharts 'allow-duplicates'", 2);
-    expect(await drawAll(page)).toEqual([1, 1, 1]);
-  });
+  for (const [allow, second] of [["nanocharts 'allow-duplicates'", 1], ['nanocharts', 'TypeError']] as const) {
+    test(`two copies of the library with trusted-types ${allow}`, async ({ page }) => {
+      await open(page, allow, '<script src="/lib.js"></script><script src="/keep.js"></script><script src="/lib.js"></script>');
+      const drawn = await page.evaluate(() => {
+        if (window.first === window.NanoLineChart) return 'only one copy';
+        return [window.first, window.NanoLineChart].map(draw => {
+          try { draw('c', { data: [[1, 2]], labels: ['a', 'b'] }); return document.querySelectorAll('#c svg').length; } catch (e) { return (e as Error).name; }
+        });
+      });
+      expect(drawn).toEqual([1, second]);
+    });
+  }
 
   test('a refused policy throws and leaves the page alone', async ({ page }) => {
     await open(page, 'other');
@@ -1021,4 +1033,151 @@ test('category labels never overlap, however many there are', async ({ chart }) 
     expect(Math.min(...gaps), `${type} ${n}`).toBeGreaterThan(0);
     if (n === 5000) expect(count).toBeLessThan(200);
   }
+});
+
+test.describe('found in the last review', () => {
+  test('a slice of exactly 5% keeps its label', async ({ chart }) => {
+    for (const data of [[35, 30, 20, 10, 5], [0.35, 0.3, 0.2, 0.1, 0.05], [1, 19]]) {
+      await chart.evaluate(data => { window.NanoPieChart('c', { data, labels: data.map((_, i) => 's' + i), table: false }); }, data);
+      await expect(chart.locator('#c text')).toHaveCount(data.length);
+    }
+  });
+
+  test('a large slice does not cover a small one', async ({ chart }) => {
+    for (const donut of [false, true]) {
+      await chart.evaluate(donut => { window.NanoPieChart('c', { data: [1, 999], labels: ['a', 'b'], width: 600, showLabels: false, donut }); }, donut);
+      const inside = await chart.evaluate(() => [...document.querySelectorAll<SVGPathElement>('.chart-slice')].map(p => {
+        const at = (x: number, y: number) => { const q = p.ownerSVGElement!.createSVGPoint(); q.x = x; q.y = y; return p.isPointInFill(q); };
+        return [at(300.8, 12), at(300, 588), at(12, 300), at(588, 300)];
+      }));
+      expect(inside).toEqual([[true, false, false, false], [false, true, true, true]]);
+    }
+  });
+
+  test('a single slice is a full circle or ring', async ({ chart }) => {
+    for (const donut of [false, true]) {
+      const inside = await chart.evaluate(donut => {
+        window.NanoPieChart('c', { data: [5], labels: ['a'], width: 200, showLabels: false, donut, donutWidth: 30 });
+        const p = document.querySelector<SVGPathElement>('.chart-slice')!;
+        return [[100, 12], [188, 100], [100, 188], [12, 100], [100, 100]].map(([x, y]) => { const q = p.ownerSVGElement!.createSVGPoint(); q.x = x; q.y = y; return p.isPointInFill(q); });
+      }, donut);
+      expect(inside).toEqual([true, true, true, true, !donut]);
+    }
+  });
+
+  test('an area fill of dense data keeps its size', async ({ chart }) => {
+    for (const duty of [4, 6]) {
+      const filled = await chart.evaluate(duty => {
+        const values = Array.from({ length: 10001 }, (_, i) => (i % 10 < duty ? 100 : 0));
+        window.NanoLineChart('c', { data: [values], labels: values.map(String), width: 508, height: 208, showTicks: false, areaFill: true, strokeWidth: 0, table: false });
+        const d = document.querySelector('.chart-area')!.getAttribute('d')!;
+        let x = 0;
+        const p = [...d.matchAll(/([MLV])([\d.]+)(?:,([\d.]+))?/g)].map(([, c, a, b]) => (c === 'V' ? [x, Number(a)] : [x = Number(a), Number(b)]));
+        const box = document.querySelector('.chart-grid')!.getBoundingClientRect();
+        return Math.abs(p.reduce((sum, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return sum + x * v - u * y; }, 0) / 2) / (box.width * box.height);
+      }, duty);
+      expect(filled, `${duty * 10}% of the time at the top`).toBeGreaterThan(duty / 10 - 0.03);
+      expect(filled).toBeLessThan(duty / 10 + 0.03);
+    }
+  });
+
+  test('a smooth line stays inside the plot', async ({ chart }) => {
+    for (const data of [[0, 100, 100, 0], [100, 0, 0, 100]]) {
+      const [line, grid] = await chart.evaluate(data => {
+        window.NanoLineChart('c', { data: [data], labels: ['a', 'b', 'c', 'd'], smooth: true });
+        return ['.chart-series', '.chart-grid'].map(q => { const b = document.querySelector<SVGPathElement>(q)!.getBBox(); return [b.y, b.y + b.height]; });
+      }, data);
+      expect(line[0]).toBeGreaterThanOrEqual(grid[0] - 0.5);
+      expect(line[1]).toBeLessThanOrEqual(grid[1] + 0.5);
+    }
+  });
+
+  test('horizontal bars: the table names the axes the right way round', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoBarChart('c', { horizontal: true, data: [[85, 72]], labels: ['JS', 'Python'], xLabel: 'Popularity', yLabel: 'Language' }); });
+    expect(await chart.locator('.chart-sr thead th').allTextContents()).toEqual(['Language', 'Popularity']);
+  });
+
+  test('without a table a pie is described by its largest slices', async ({ chart }) => {
+    const name = (data: unknown[]) => chart.evaluate(data => {
+      window.NanoPieChart('c', { data, labels: data.map((_, i) => 's' + i), table: false, locale: 'en-US' });
+      return document.querySelector('#c svg')!.getAttribute('aria-label');
+    }, data);
+    expect(await name([...Array(10).fill(null), 1, 3])).toBe('s11 75%, s10 25%');
+    expect(await name([0, 0])).toBe('–');
+  });
+
+  test('hover on narrow bars reports the bar under the pointer', async ({ chart }) => {
+    await chart.evaluate(() => {
+      window.NanoBarChart('c', { data: [Array.from({ length: 90 }, (_, i) => i + 1)], labels: Array.from({ length: 90 }, (_, i) => 'p' + i), width: 300, showTicks: false, formatValue: String });
+    });
+    const bars = await chart.locator('.chart-bar').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.bottom]; }));
+    const wrong: string[] = [];
+    for (let i = 5; i < 90; i += 4) for (const x of [bars[i][0] + 0.25, bars[i][1] - 0.25]) {
+      await chart.mouse.move(x, bars[i][2] - 1);
+      const [label] = await tooltip(chart);
+      if (label !== 'p' + i) wrong.push(`${x}: ${label} instead of p${i}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  test('a kept handle does not keep a removed chart in memory', async ({ chart, browserName }) => {
+    test.skip(browserName !== 'chromium', 'needs a way to force garbage collection');
+    await chart.evaluate(() => {
+      window.handles = []; window.refs = [];
+      for (let i = 0; i < 20; i++) {
+        const el = document.createElement('div');
+        document.body.appendChild(el);
+        const h = window.NanoLineChart(el, { data: [[1, 2]], labels: ['a', 'b'] });
+        window.handles.push(h); window.refs.push(new WeakRef(el));
+        h.destroy(); el.remove();
+      }
+    });
+    const cdp = await chart.context().newCDPSession(chart);
+    for (let i = 0; i < 2; i++) { await settle(chart); await cdp.send('HeapProfiler.collectGarbage'); }
+    expect(await chart.evaluate(() => window.refs.filter((r: any) => r.deref()).length)).toBeLessThanOrEqual(1);
+  });
+
+  test('labels with holes, numbers as labels, and no canvas', async ({ chart }) => {
+    const errors = await chart.evaluate(() => {
+      const out: string[] = [];
+      const draw = (name: string, f: () => void) => { try { f(); if (/undefined|NaN/.test(document.getElementById('c')!.innerHTML)) out.push(name + ': bad text'); } catch (e) { out.push(name + ': ' + e); } };
+      for (const type of ['Line', 'Bar', 'Pie']) {
+        const data = type === 'Pie' ? [1, 2, 3] : [[1, 2, 3]];
+        draw(type + ' holes', () => window['Nano' + type + 'Chart']('c', { data, labels: new Array(3) }));
+        draw(type + ' numbers', () => window['Nano' + type + 'Chart']('c', { data, labels: [2025, 2026, 2027] }));
+      }
+      return out;
+    });
+    expect(errors).toEqual([]);
+  });
+
+  test('works where canvas is not available', async ({ page }) => {
+    await page.setContent('<!DOCTYPE html><div id="c" style="width:600px"></div>');
+    await page.evaluate(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+    await page.addScriptTag({ path: JS });
+    await page.evaluate(() => { for (const type of ['Line', 'Bar']) window['Nano' + type + 'Chart']('c', { data: [[10, 20]], labels: [2025, 2026] }); });
+    await expect(page.locator('.chart-bar')).toHaveCount(2);
+  });
+
+  test('pie: the highlight matches the tooltip after a formatter threw', async ({ page }) => {
+    await page.setContent('<!DOCTYPE html><body style="margin:0"><div id="c" style="width:300px"></div></body>');
+    await page.addScriptTag({ path: JS });
+    await page.evaluate(() => {
+      window.NanoPieChart('c', { data: [1, 1], labels: ['right', 'left'], showLabels: false, formatTooltip: (l: string) => { if (l === 'left') throw new Error('x'); return [l]; } });
+    });
+    for (const x of [200, 100, 200]) { await page.mouse.move(x, 150); await settle(page); }
+    expect(await tooltip(page)).toEqual(['right']);
+    const same = await page.evaluate(() => document.querySelector('path.chart-indicator')!.getAttribute('d') === document.querySelector('.chart-slice')!.getAttribute('d'));
+    expect(same).toBe(true);
+  });
+
+  test('value labels of horizontal bars and long tooltips stay inside the chart', async ({ chart }) => {
+    await chart.evaluate(() => {
+      window.NanoBarChart('c', { horizontal: true, width: 240, data: [[-1000000, 1000000]], labels: ['A', 'B'], locale: 'en-US', formatTooltip: () => ['Estimated monthly operating costs by region, December 2026', '12,345 kWh'] });
+    });
+    await chart.mouse.move(120, 100);
+    expect((await tooltip(chart))[0]).toMatch(/^Estimated.*…$/);
+    const outside = await chart.evaluate(() => [...document.querySelectorAll('#c text, .chart-tooltip-bg')].filter(e => { const r = e.getBoundingClientRect(); return r.left < -1 || r.right > 241; }).map(e => e.textContent));
+    expect(outside).toEqual([]);
+  });
 });

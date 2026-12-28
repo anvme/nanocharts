@@ -56,8 +56,17 @@ window.NanoPieChart('c', { data: [1], labels: ['a'] }).destroy();
 // @ts-expect-error labels are required
 NanoPieChart('c', { data: [1] });
 `);
+  writeFileSync(join(dir, 'use.cts'), `
+import charts = require('@anvme/nanocharts');
+import min = require('@anvme/nanocharts/min');
+const chart: charts.ChartHandle = charts.NanoLineChart('c', { data: [[1]], labels: ['a'] });
+chart.destroy();
+min.NanoPieChart('c', { data: [1], labels: ['a'] }).destroy();
+// @ts-expect-error labels are required
+charts.NanoBarChart('c', { data: [[1]] });
+`);
   for (const compiler of typescript) for (const [module, moduleResolution] of [['nodenext', 'nodenext'], ['esnext', 'bundler']])
     execFileSync(process.execPath, [resolve(compiler, 'bin/tsc'), '--noEmit', '--noUncheckedSideEffectImports', '--strict', '--skipLibCheck', 'false', '--target', 'es2020',
-      '--lib', 'es2020,dom', '--module', module, '--moduleResolution', moduleResolution, 'use.ts'], { cwd: dir, stdio: 'inherit' });
+      '--lib', 'es2020,dom', '--module', module, '--moduleResolution', moduleResolution, 'use.ts', ...(module === 'nodenext' ? ['use.cts'] : [])], { cwd: dir, stdio: 'inherit' });
 }
 console.log(`package ok on Node ${process.version}${typescript.length ? ', types ok' : ''}`);

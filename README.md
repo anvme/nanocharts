@@ -2,7 +2,7 @@
 
 Lightweight SVG charts. Zero dependencies, typed. Line, bar & pie.
 
-- **~7.8 KB** brotli (JS ~7.2 KB + CSS ~0.6 KB), ~19 KB minified
+- **~8 KB** brotli (JS ~7.4 KB + CSS ~0.6 KB), ~20 KB minified
 - **< 0.5 ms** render time for a typical small chart (one series, 7 points), about 3–4 ms for 3 lines with 10,000 points each (without the hidden table) — `innerHTML` single-write
 - **Pure SVG, no inline styles** — labels and tooltip are SVG positioned with attributes, so charts work under a strict Content-Security-Policy (with `require-trusted-types-for 'script'`, allow the policy: `trusted-types nanocharts`; add `'allow-duplicates'` if the page loads two copies)
 - **Bootstrap-aware colours** — grid, labels and tooltip follow Bootstrap 6 / 5.3 tokens when present; series colours accept any CSS colour, `currentColor` or `var(--token)`
@@ -82,7 +82,7 @@ Without a `width`, the chart follows the width of its container. Line and bar ch
 
 ### Long lines
 
-When a straight line has many more points than pixels, only the first, lowest, highest and last value of every half pixel are drawn. The picture is the same, the path is much shorter, and hover still uses every point. `smooth` lines are drawn in full.
+When a straight line has many more points than pixels, only the first, lowest, highest and last value of every half pixel of the line are drawn (an area fill still uses them all). The picture is the same, the path is much shorter, and hover still uses every point. `smooth` lines are drawn in full.
 
 ### Missing values
 
@@ -94,7 +94,7 @@ Use `null` for a missing value: the line gets a gap, no bar or slice is drawn, a
 |---|---|---|---|
 | `locale` | `string` | browser | Locale for tick, tooltip and table numbers |
 | `formatValue` | `(v) => string` | `Intl.NumberFormat` | Custom number format (overrides `locale`) |
-| `formatTooltip` | `(label, value, series) => string[]` | label + value | Tooltip lines; the first is bold when there are several. Return `[]` for no tooltip |
+| `formatTooltip` | `(label, value, series) => string[]` | label + value | Tooltip lines; the first is bold when there are several. Lines wider than the chart are shortened. Return `[]` for no tooltip |
 | `seriesLabels` | `string[]` | `Series N` | Series names (tooltip, data table) |
 | `ariaLabel` | `string` | `''` | Table caption, or the SVG `aria-label` when there is no table (default: name, range and number of values of each series) |
 | `table` | `boolean` | up to 500 rows | Visually hidden data table. `true` forces it for larger data, which makes rendering much slower |
@@ -188,6 +188,7 @@ Charts auto-adapt via `prefers-color-scheme`. Force dark mode with:
 - `import` no longer sets `window.NanoLineChart`, `window.NanoBarChart` and `window.NanoPieChart`. Use the named imports, or `import '@anvme/nanocharts/iife'` if you need the globals. The CDN script still sets them.
 - The default colours changed. Set `--chart-1` … `--chart-8` or `colors` to keep your own.
 - `strokeWidth` now works together with the stylesheet, so charts that already set it may look different.
+- Drawing with empty data now clears the container. Before, it did nothing.
 - Labels and the tooltip are SVG now, and the hidden data table is on by default (up to 500 rows).
 
 ## License

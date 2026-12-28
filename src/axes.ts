@@ -1,7 +1,7 @@
 // Parts common to the line and bar charts: series, value axis, plot area, grid, titles, table, tooltip text.
 import type { AxisOptions, Drawing, HoverHandlers, Padding, TooltipLines } from './shared';
 import {
-  allIntegers, categoryCount, dataTable, niceTicks, num, numberFormatter, palette, summary, svgOpen, svgText, textMeasurer, toNumbers,
+  allIntegers, categoryCount, dataTable, niceTicks, num, numberFormatter, palette, readLabels, summary, svgOpen, svgText, textMeasurer, toNumbers,
   useTable, valueDigits
 } from './shared';
 
@@ -49,17 +49,18 @@ export interface Series {
   measure: (text: string, bold?: boolean) => number;
 }
 
-export function readSeries(container: HTMLElement, width: number, config: XYConfig): Series | null {
+/** `valueTitle` is the title of the value axis, the name of a single unnamed series. */
+export function readSeries(container: HTMLElement, width: number, config: XYConfig, valueTitle: string | undefined): Series | null {
   var count = categoryCount(config.data, config.labels);
   if (!count) return null;
   var fontSize = num(config.fontSize, 12, 1);
   var data: number[][] = [], names: string[] = [];
   for (var s = 0; s < config.data.length; s++) {
     data.push(toNumbers(config.data[s], count));
-    names.push((config.seriesLabels && config.seriesLabels[s]) || (config.data.length > 1 ? 'Series ' + (s + 1) : config.yLabel || 'Value'));
+    names.push((config.seriesLabels && config.seriesLabels[s]) || (config.data.length > 1 ? 'Series ' + (s + 1) : valueTitle || 'Value'));
   }
   return {
-    count: count, labels: config.labels.slice(0, count), data: data, names: names, colors: palette(config.colors),
+    count: count, labels: readLabels(config.labels, count), data: data, names: names, colors: palette(config.colors),
     width: width, height: num(config.height, 350, 1), fontSize: fontSize, showTicks: config.showTicks !== false,
     measure: textMeasurer(container, fontSize)
   };
@@ -125,7 +126,7 @@ export function finish(series: Series, config: XYConfig, axis: ValueAxis, plot: 
 
   var table = '';
   if (withTable)
-    table = dataTable(config.ariaLabel || '', [config.xLabel || ''].concat(series.names), series.labels.map(function (label, i) {
+    table = dataTable(config.ariaLabel || '', [(horizontal ? config.yLabel : config.xLabel) || ''].concat(series.names), series.labels.map(function (label, i) {
       return [label].concat(series.data.map(function (values) { return isNaN(values[i]) ? '–' : axis.format(values[i]); }));
     }));
   return { svg: svg + '</svg>', table: table, hover: config.hover !== false ? hover : undefined };
