@@ -4,31 +4,31 @@ import { dirname, join } from 'node:path';
 import { compile } from 'tailwindcss';
 import { test, expect, type Page } from '@playwright/test';
 
-// Each stylesheet together with the real framework it is made for.
+// Each build together with the real framework it is made for.
 const require = createRequire(join(process.cwd(), 'package.json'));
 const bootstrap = (name: string) => readFileSync(`node_modules/${name}/dist/css/bootstrap.css`, 'utf8');
 
-/** What Tailwind outputs for a page that uses `classes` and imports our stylesheet if `ours`. */
-const tailwind = async (options: { dark?: string; ours?: boolean; theme?: string } = {}) => {
+/** What Tailwind outputs for a page that uses a few classes and knows nothing about the charts. */
+const tailwind = async (theme = '') => {
   const root = dirname(require.resolve('tailwindcss/package.json'));
-  const source = '@import "tailwindcss";\n' + (options.ours ? '@import "nanocharts";\n' : '')
-    + (options.dark ? `@custom-variant dark (&:where(${options.dark}, ${options.dark} *));\n` : '') + (options.theme || '');
-  const compiler = await compile(source, {
+  const path = join(root, 'index.css');
+  const compiler = await compile('@import "tailwindcss";\n' + theme, {
     base: root,
-    loadStylesheet: async id => {
-      const path = id === 'nanocharts' ? 'dist/style.tailwind.css' : join(root, 'index.css');
-      return { path, base: root, content: readFileSync(path, 'utf8') };
-    },
+    loadStylesheet: async () => ({ path, base: root, content: readFileSync(path, 'utf8') }),
   });
   return compiler.build(['bg-white', 'dark:bg-gray-900', 'p-4']);
 };
 
-const open = async (page: Page, body: string, styles: string[]) => {
+type Build = { script: string };
+/** Our part of the page: the general stylesheet, or the script of a framework, which needs none. */
+const ours = (name: string): string | Build => (name ? { script: `dist/nanocharts${name}.min.js` } : readFileSync('dist/style.css', 'utf8'));
+
+const open = async (page: Page, body: string, parts: (string | Build)[]) => {
   await page.setContent(`<!DOCTYPE html><html><body>${body}</body></html>`);
-  for (const content of styles) await page.addStyleTag({ content });
-  await page.addScriptTag({ path: 'dist/nanocharts.global.js' });
+  for (const part of parts) if (typeof part === 'string') await page.addStyleTag({ content: part });
+  const build = parts.find((part): part is Build => typeof part !== 'string');
+  await page.addScriptTag({ path: build ? build.script : 'dist/nanocharts.global.js' });
 };
-const ours = (name: string) => readFileSync(`dist/style${name}.css`, 'utf8');
 
 /** Draws a chart in `selector` and returns its colours as [r, g, b], next to those of the given CSS colours there. */
 const colours = (page: Page, selector: string, expected: Record<string, string>) => page.evaluate(async ({ selector, expected }) => {
@@ -80,20 +80,17 @@ const close = (a: Record<string, string>, b: Record<string, string>) => {
   for (const k in b) a[k].split(',').forEach((v, i) => expect(Math.abs(Number(v) - Number(b[k].split(',')[i])), `${k}: ${a[k]} / ${b[k]}`).toBeLessThanOrEqual(3));
 };
 
-for (const imported of [false, true]) {
-  test(`tailwind: its own grays, dark by system, class or attribute (${imported ? 'imported into the Tailwind file' : 'as a separate file'})`, async ({ page }) => {
-    const css = await tailwind({ ours: imported });
-    await open(page, '<div id="auto"></div><div class="dark"><div id="class"></div><div class="light"><div id="back"></div></div></div><div data-theme="dark"><div id="attr"></div></div>', imported ? [css] : [css, ours('.tailwind')]);
-    for (const [scheme, id, mode] of [['light', '#auto', 'light'], ['dark', '#auto', 'dark'], ['light', '#class', 'dark'], ['light', '#attr', 'dark'], ['dark', '#back', 'light']] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      const { drawn, wanted } = await colours(page, id, TW[mode]);
-      close(drawn, wanted);
-    }
-  });
-}
+test('tailwind: its own grays, dark by system, class or attribute', async ({ page }) => {
+  await open(page, '<div id="auto"></div><div class="dark"><div id="class"></div><div class="light"><div id="back"></div></div></div><div data-theme="dark"><div id="attr"></div></div>', [await tailwind(), ours('.tailwind')]);
+  for (const [scheme, id, mode] of [['light', '#auto', 'light'], ['dark', '#auto', 'dark'], ['light', '#class', 'dark'], ['light', '#attr', 'dark'], ['dark', '#back', 'light']] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const { drawn, wanted } = await colours(page, id, TW[mode]);
+    close(drawn, wanted);
+  }
+});
 
-test('tailwind: a changed gray scale is followed', async ({ page }) => {
-  await open(page, '<div id="c"></div>', [await tailwind({ ours: true, theme: '@theme { --color-gray-500: #123456; }' })]);
+test('tailwind: changed colours are followed with @theme static', async ({ page }) => {
+  await open(page, '<div id="c"></div>', [await tailwind('@theme static { --color-gray-500: #123456; }'), ours('.tailwind')]);
   expect((await colours(page, '#c', {})).drawn.text).toBe('18,52,86');
 });
 
@@ -109,22 +106,12 @@ test('general: dark by system, class or attribute, and forced light on a dark sy
 });
 
 for (const file of ['', '.bootstrap5', '.bootstrap6', '.tailwind']) {
-  test(`style${file}.css: --chart-* can be set on the page, a container or the chart`, async ({ page }) => {
+  test(`${file || 'general'}: --chart-* can be set on the page, a container or the chart`, async ({ page }) => {
     await open(page, '<div id="a"></div><div id="b"></div><div id="d"></div>', [ours(file), ':root { --chart-text: rgb(1, 2, 3) } #b { --chart-text: rgb(4, 5, 6) } #d .chart { --chart-text: rgb(7, 8, 9) }']);
     const text = async (id: string) => (await colours(page, id, {})).drawn.text;
     expect([await text('#a'), await text('#b'), await text('#d')]).toEqual(['1,2,3', '4,5,6', '7,8,9']);
   });
 
-  test(`style${file}.min.css has the same rules`, async ({ page }) => {
-    const rules = async (path: string) => {
-      await page.setContent('<!DOCTYPE html>');
-      await page.addStyleTag({ path });
-      return page.evaluate(() => [...document.styleSheets[0].cssRules].map(r => r.cssText.replace(/\s+/g, '')));
-    };
-    const full = await rules(`dist/style${file}.css`);
-    expect(full.length).toBeGreaterThan(15);
-    expect(await rules(`dist/style${file}.min.css`)).toEqual(full);
-  });
 }
 
 /** Draws 8 lines without `colors`; returns each colour and its contrast to the background of the element's parent. */
@@ -169,7 +156,7 @@ test.describe("series use the framework's own colours", () => {
   });
 
   test('tailwind', async ({ page }) => {
-    await open(page, both('var(--back)'), [await tailwind({ ours: true, theme: '@theme { --color-blue-600: #0000fe; }' }), '.light { --back: #fff } .dark { --back: #101828 }']);
+    await open(page, both('var(--back)'), [await tailwind('@theme static { --color-blue-600: #0000fe; }'), ours('.tailwind'), '.light { --back: #fff } .dark { --back: #101828 }']);
     const light = await lines(page, '#light'), dark = await lines(page, '#dark');
     expect(light.drawn[0]).toBe('0,0,254');
     for (const r of [light, dark]) { expect(new Set(r.drawn).size).toBe(8); expect(r.lowest).toBeGreaterThanOrEqual(3); }
@@ -213,4 +200,89 @@ test.describe('custom Bootstrap builds', () => {
       expect(own).toBe('rgb(9, 8, 7)');
     });
   }
+});
+
+test('style.min.css has the same rules', async ({ page }) => {
+  const rules = async (path: string) => {
+    await page.setContent('<!DOCTYPE html>');
+    await page.addStyleTag({ path });
+    return page.evaluate(() => [...document.styleSheets[0].cssRules].map(r => r.cssText.replace(/\s+/g, '')));
+  };
+  const full = await rules('dist/style.css');
+  expect(full.length).toBeGreaterThan(15);
+  expect(await rules('dist/style.min.css')).toEqual(full);
+});
+
+test.describe('framework scripts need no stylesheet of ours', () => {
+  const builds = [['.bootstrap5', () => bootstrap('bootstrap')], ['.bootstrap6', () => bootstrap('bootstrap-6')], ['.tailwind', () => tailwind()]] as const;
+  const state = (page: Page, selector = '#c') => page.evaluate(selector => {
+    const host = document.querySelector(selector)!, el = host.shadowRoot ? host.shadowRoot.firstElementChild! : host;
+    window.NanoLineChart(el, { data: [[1, 2]], labels: ['a', 'b'] });
+    const line = getComputedStyle(el.querySelector('.chart-series')!), table = el.querySelector<HTMLElement>('.chart-sr')!;
+    return { fill: line.fill, stroke: line.stroke, tableSize: [table.offsetWidth, table.offsetHeight] };
+  }, selector);
+
+  for (const [name, css] of builds) {
+    test(`${name}: works when every class was removed from the framework's CSS`, async ({ page }) => {
+      // What is left after a tool removed all "unused" classes: only the rules with variables
+      await open(page, '<div id="c"></div>', [await css(), ours(name)]);
+      const full = await state(page);
+      const bare = (await css()).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?<=^|[{};])[^{};]*\.[a-z][^{};]*\{[^{}]*\}/gi, '');
+      expect(bare).not.toMatch(/\.(btn|p-4|bg-white)\b/);
+      await open(page, '<div id="c"></div>', [bare, ours(name)]);
+      expect(await state(page)).toEqual(full);
+      expect(full).toMatchObject({ fill: 'none', tableSize: [1, 1] });
+    });
+
+    test(`${name}: allowed by a strict Content-Security-Policy, in one request`, async ({ page }) => {
+      const requests: string[] = [], errors: string[] = [];
+      page.on('pageerror', e => errors.push(e.message));
+      const framework = await css();
+      await page.route('http://strict.localhost/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        requests.push(path);
+        if (path === '/framework.css') return route.fulfill({ body: framework, contentType: 'text/css' });
+        if (path === '/charts.js') return route.fulfill({ path: `dist/nanocharts${name}.min.js`, contentType: 'text/javascript' });
+        return route.fulfill({
+          contentType: 'text/html', headers: { 'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'" },
+          body: '<!DOCTYPE html><link rel="stylesheet" href="/framework.css"><div id="c"></div><script src="/charts.js"></script>',
+        });
+      });
+      await page.goto('http://strict.localhost/');
+      expect(await state(page)).toMatchObject({ fill: 'none', tableSize: [1, 1] });
+      // A set: Firefox may ask for the framework's stylesheet twice
+      expect([...new Set(requests)].filter(r => r !== '/favicon.ico')).toEqual(['/', '/framework.css', '/charts.js']);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('inside a shadow root, and in the dark part of a page', async ({ page }) => {
+    await open(page, '<div data-bs-theme="dark" class="dark"><div id="s"></div></div><div id="c"></div>', [bootstrap('bootstrap'), ours('.bootstrap5')]);
+    await page.evaluate(() => { document.querySelector('#s')!.attachShadow({ mode: 'open' }).innerHTML = '<div></div>'; });
+    const inside = await state(page, '#s'), outside = await state(page);
+    expect(inside).toMatchObject({ fill: 'none', tableSize: [1, 1] });
+    expect(inside.stroke).not.toBe(outside.stroke);
+  });
+
+  test('styles are added once, and again if other code replaced the list', async ({ page }) => {
+    await open(page, '<div id="c"></div>', [ours('.bootstrap5')]);
+    await state(page); await state(page);
+    expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(1);
+    await page.evaluate(() => { document.adoptedStyleSheets = []; });
+    expect((await state(page)).fill).toBe('none');
+  });
+
+  test("the page's own rules win", async ({ page }) => {
+    await open(page, '<div id="c"></div>', ['.chart-series { stroke: rgb(1, 2, 3) }', ours('.bootstrap5')]);
+    expect((await state(page)).stroke).toBe('rgb(1, 2, 3)');
+  });
+
+  test('browsers without constructed stylesheets get a style element', async ({ page }) => {
+    await page.addInitScript(() => { delete (Document.prototype as any).adoptedStyleSheets; delete (window as any).CSSStyleSheet; });
+    await page.goto('data:text/html,<div id="c"></div>');
+    await page.addScriptTag({ path: 'dist/nanocharts.bootstrap5.min.js' });
+    expect((await state(page)).fill).toBe('none');
+    await state(page);
+    expect(await page.locator('style[data-nanocharts]').count()).toBe(1);
+  });
 });

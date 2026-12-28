@@ -26,7 +26,7 @@ for (const path of [pkg.main, pkg.module, pkg.types, pkg.jsdelivr, pkg.unpkg, ..
 const require = createRequire(join(dir, 'x.js'));
 const load = id => import(pathToFileURL(join(dir, 'load.mjs')).href).then(m => m.default(id));
 writeFileSync(join(dir, 'load.mjs'), 'export default id => import(id);');
-for (const id of ['@anvme/nanocharts', '@anvme/nanocharts/min']) {
+for (const id of ['', '/min', '/bootstrap5', '/bootstrap6', '/tailwind'].map(path => '@anvme/nanocharts' + path)) {
   assert.deepEqual(Object.keys(await load(id)).sort(), charts, id);
   assert.deepEqual(Object.keys(require(id)).sort(), charts, `require ${id}`);
 }
@@ -35,11 +35,19 @@ await load('@anvme/nanocharts/iife/min');
 assert.equal(globalThis.NanoLineChart, undefined);
 
 // The script-tag builds set the globals
-for (const file of ['nanocharts.global.js', 'nanocharts.min.global.js']) {
+const scripts = ['bootstrap5', 'bootstrap6', 'tailwind'].map(name => `nanocharts.${name}.min.js`);
+for (const file of ['nanocharts.global.js', 'nanocharts.min.global.js', ...scripts]) {
   const window = {};
   new Function('window', readFileSync(join(root, 'dist', file), 'utf8'))(window);
   assert.deepEqual(Object.keys(window).sort(), charts, file);
 }
+
+// The builds for a framework carry their styles
+for (const [name, sign] of [['bootstrap5', '--bs-blue'], ['bootstrap6', '--bs-blue-600'], ['tailwind', '--color-blue-600']])
+  for (const file of [`${name}.js`, `${name}.cjs`, `nanocharts.${name}.min.js`]) {
+    const code = readFileSync(join(root, 'dist', file), 'utf8');
+    assert.ok(code.includes('@layer nanocharts') && code.includes(sign), `${file} has no styles`);
+  }
 
 if (typescript.length) {
   writeFileSync(join(dir, 'use.ts'), `
@@ -48,8 +56,8 @@ import * as min from '@anvme/nanocharts/min';
 import '@anvme/nanocharts/iife';
 import '@anvme/nanocharts/style.css';
 import '@anvme/nanocharts/style.min.css';
-import '@anvme/nanocharts/style.bootstrap5.css';
-import '@anvme/nanocharts/style.tailwind.min.css';
+import { NanoBarChart } from '@anvme/nanocharts/bootstrap5';
+NanoBarChart('c', { data: [[1]], labels: ['a'] }).destroy();
 const config: LineChartConfig = { data: [[1, null, undefined, 3]], labels: ['a', 'b', 'c', 'd'], formatTooltip: (l, v) => [l, v.toFixed(1)] };
 const chart: ChartHandle = NanoLineChart('c', config);
 chart.destroy();

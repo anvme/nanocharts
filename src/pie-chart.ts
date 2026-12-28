@@ -34,7 +34,7 @@ export interface PieChartConfig {
   formatTooltip?: (label: string, value: number, percent: number) => TooltipLines;
   /** Accessible name: caption of the hidden data table, or the SVG's aria-label when `table` is false. */
   ariaLabel?: string;
-  /** Render a visually hidden data table with the numbers. Default: up to 500 rows; `true` forces it. */
+  /** Render a visually hidden data table with the numbers. Default: up to 50 rows; `true` forces it. */
   table?: boolean;
   /** Font size of labels and tooltip in px. Default 12. */
   fontSize?: number;

@@ -545,12 +545,12 @@ test.describe('performance', () => {
     expect((await tooltip(chart)).length).toBe(2); // hover works on the new SVG
   });
 
-  test('the hidden table is left out above 500 rows, unless forced', async ({ chart }) => {
-    const tables = await chart.evaluate(() => [[500, undefined], [501, undefined], [501, true], [5, false]].map(([n, table]) => {
+  test('the hidden table is left out above 50 rows, unless forced', async ({ chart }) => {
+    const tables = await chart.evaluate(() => [[50, undefined], [51, undefined], [51, true], [5, false]].map(([n, table]) => {
       window.NanoLineChart('c', { data: [Array(n).fill(1)], labels: Array(n).fill('a'), seriesLabels: ['Visits'], table });
       return document.querySelector('.chart-sr') ? 'table' : document.querySelector('#c svg')!.getAttribute('aria-label');
     }));
-    expect(tables).toEqual(['table', 'Visits: 1 (501)', 'table', 'Visits: 1 (5)']);
+    expect(tables).toEqual(['table', 'Visits: 1 (51)', 'table', 'Visits: 1 (5)']);
   });
 
   test('a chart far off-screen is redrawn only when scrolled near', async ({ chart }) => {
@@ -788,7 +788,9 @@ test.describe('more details', () => {
       window.NanoLineChart('c', { data: [[1, 1, 1]], labels: ['a', 'b', 'c'], formatTooltip: (_l: string, _v: number, _s: number) => lines[window.i] });
     });
     const at = async (i: number, x: number) => { await chart.evaluate(i => { window.i = i; }, i); await chart.mouse.move(x, 150); return (await tooltip(chart)).length; };
-    expect([await at(0, 10), await at(1, 300), await at(2, 590)]).toEqual([2, 1, 0]);
+    // The points themselves: where the plot starts depends on the width of the font
+    const [left, middle, right] = [...(await seriesPath(chart))!.matchAll(/[ML]([\d.]+)/g)].map(m => Number(m[1]));
+    expect([await at(0, left), await at(1, middle), await at(2, right)]).toEqual([2, 1, 0]);
   });
 
   test('a pie with hundreds of slices draws them all', async ({ chart }) => {
@@ -834,10 +836,10 @@ test.describe('edge cases', () => {
     }
   });
 
-  test('crossing the 500-row limit while resizing switches table and accessible name', async ({ chart }) => {
+  test('crossing the 50-row limit while resizing switches table and accessible name', async ({ chart }) => {
     const state = () => chart.evaluate(() => [!!document.querySelector('.chart-sr'), document.querySelector('#c svg')!.getAttribute('role')]);
     await chart.evaluate(() => {
-      window.cfg = { data: [Array(500).fill(1)], labels: Array(600).fill('a') };
+      window.cfg = { data: [Array(50).fill(1)], labels: Array(60).fill('a') };
       window.NanoLineChart('c', window.cfg);
     });
     expect(await state()).toEqual([true, null]);
@@ -1250,7 +1252,13 @@ test.describe('tight spaces, continued', () => {
   });
 
   test('a tooltip that has no room for the name keeps the value', async ({ chart }) => {
-    await chart.evaluate(() => { window.NanoBarChart('c', { width: 105, showTicks: false, data: [[1234567890.12]], labels: ['Jan'], seriesLabels: ['Gross annual operating revenue'], locale: 'en-US' }); });
+    await chart.evaluate(() => {
+      // Just wide enough for the number, whatever the font
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.font = '400 12px ' + getComputedStyle(document.getElementById('c')!).fontFamily;
+      const width = Math.ceil(ctx.measureText('1,234,567,890.12').width) + 22;
+      window.NanoBarChart('c', { width, showTicks: false, data: [[1234567890.12]], labels: ['Jan'], seriesLabels: ['Gross annual operating revenue'], locale: 'en-US' });
+    });
     await chart.mouse.move(50, 200);
     expect((await tooltip(chart))[1]).toMatch(/1,234,567,890\.12$/);
   });
