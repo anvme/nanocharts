@@ -2,7 +2,7 @@
 
 Lightweight SVG charts. Zero dependencies, typed. Line, bar & pie.
 
-- **~7.3 KB** brotli (JS ~6.7 KB + CSS ~0.6 KB), ~19 KB minified
+- **~7.8 KB** brotli (JS ~7.2 KB + CSS ~0.6 KB), ~19 KB minified
 - **< 0.5 ms** render time for a typical small chart (one series, 7 points) — `innerHTML` single-write
 - **Pure SVG, no inline styles** — labels and tooltip are SVG positioned with attributes, so charts work under a strict Content-Security-Policy (except `require-trusted-types-for 'script'`, which blocks `innerHTML`)
 - **Bootstrap-aware colours** — grid, labels and tooltip follow Bootstrap 6 / 5.3 tokens when present; series colours accept any CSS colour, `currentColor` or `var(--token)`
@@ -90,9 +90,9 @@ Use `null` for a missing value: the line gets a gap, no bar or slice is drawn, a
 |---|---|---|---|
 | `locale` | `string` | browser | Locale for tick, tooltip and table numbers |
 | `formatValue` | `(v) => string` | `Intl.NumberFormat` | Custom number format (overrides `locale`) |
-| `formatTooltip` | `(label, value, series) => string[]` | label + value | Tooltip lines; the first is bold when there are several |
+| `formatTooltip` | `(label, value, series) => string[]` | label + value | Tooltip lines; the first is bold when there are several. Return `[]` for no tooltip |
 | `seriesLabels` | `string[]` | `Series N` | Series names (tooltip, data table) |
-| `ariaLabel` | `string` | `''` | Table caption, or the SVG `aria-label` when there is no table (default: the series names) |
+| `ariaLabel` | `string` | `''` | Table caption, or the SVG `aria-label` when there is no table (default: name, range and number of values of each series) |
 | `table` | `boolean` | up to 500 rows | Visually hidden data table. `true` forces it for larger data, which makes rendering much slower |
 | `labelStep` | `number` | auto | Show every n-th category label |
 | `tickCount` | `number` | `5` | Approximate number of value ticks |
@@ -178,6 +178,13 @@ Charts auto-adapt via `prefers-color-scheme`. Force dark mode with:
 <html class="dark">            <!-- Tailwind -->
 <div class="chart-dark">       <!-- Standalone -->
 ```
+
+## Upgrading from 1.0
+
+- `import` no longer sets `window.NanoLineChart`, `window.NanoBarChart` and `window.NanoPieChart`. Use the named imports, or `import '@anvme/nanocharts/iife'` if you need the globals. The CDN script still sets them.
+- The default colours changed. Set `--chart-1` … `--chart-8` or `colors` to keep your own.
+- `strokeWidth` now works together with the stylesheet, so charts that already set it may look different.
+- Labels and the tooltip are SVG now, and the hidden data table is on by default (up to 500 rows).
 
 ## License
 

@@ -222,20 +222,26 @@ test.describe('lifecycle', () => {
   });
 });
 
-test('config values cannot inject markup', async ({ chart }) => {
-  const evil = '"/><image class="evil" href="x" onerror="window.pwned=1"/><path d="';
-  const found = await chart.evaluate(async evil => {
-    let evils = 0;
-    const check = () => { evils += document.querySelectorAll('.evil').length; };
-    const xy = { data: [[1, 2]], labels: ['a', 'b'] };
-    window.NanoLineChart('c', { ...xy, colors: [evil], areaFill: true, areaOpacity: evil, strokeWidth: evil, padding: { left: evil } }); check();
-    window.NanoBarChart('c', { ...xy, colors: [evil], padding: { top: evil } }); check();
-    window.NanoBarChart('c', { ...xy, colors: [evil], barRadius: 4 }); check();
-    window.NanoPieChart('c', { data: [1, 2], labels: ['a', 'b'], colors: [evil] }); check();
-    await new Promise(r => setTimeout(r, 200));
-    return { evils, pwned: window.pwned };
-  }, evil);
-  expect(found).toEqual({ evils: 0, pwned: undefined });
+test.describe('config values cannot inject markup', () => {
+  const evil = '12"/><image class="evil" href="x" onerror="window.pwned=1"/><path d="';
+  // Each option alone, so one invalid value can't hide the element another one ends up in
+  const cases: [string, string, Record<string, unknown>, string][] = [
+    ...['colors', 'areaOpacity', 'strokeWidth', 'fontSize', 'width', 'height', 'labelStep', 'tickCount', 'ariaLabel', 'xLabel', 'yLabel']
+      .map(o => ['Line', o, { [o]: o === 'colors' ? [evil] : evil }, '.chart-series, .chart-area'] as [string, string, Record<string, unknown>, string]),
+    ...['left', 'top', 'right', 'bottom'].map(o => ['Line', 'padding.' + o, { padding: { [o]: evil } }, '.chart-series'] as [string, string, Record<string, unknown>, string]),
+    ...['colors', 'barRadius', 'barGap', 'fontSize', 'height'].map(o => ['Bar', o, { [o]: o === 'colors' ? [evil] : evil }, '.chart-bar'] as [string, string, Record<string, unknown>, string]),
+    ...['colors', 'donutWidth', 'fontSize', 'width', 'height'].map(o => ['Pie', o, { donut: true, [o]: o === 'colors' ? [evil] : evil }, '.chart-slice'] as [string, string, Record<string, unknown>, string]),
+  ];
+  for (const [type, option, extra, target] of cases) {
+    test(`${type}: ${option}`, async ({ chart }) => {
+      const found = await chart.evaluate(async ({ type, extra, target }) => {
+        window['Nano' + type + 'Chart']('c', { data: type === 'Pie' ? [1, 2] : [[1, 2]], labels: ['a', 'b'], xLabel: 'x', yLabel: 'y', areaFill: true, table: false, ...extra });
+        await new Promise(r => setTimeout(r, 50));
+        return { drawn: document.querySelectorAll(target).length > 0, evils: document.querySelectorAll('.evil').length, pwned: window.pwned, broken: /NaN|undefined|Infinity/.test(document.getElementById('c')!.innerHTML) };
+      }, { type, extra, target });
+      expect(found).toEqual({ drawn: true, evils: 0, pwned: undefined, broken: false });
+    });
+  }
 });
 
 test.describe('bar hover reports the bar under the pointer', () => {
@@ -544,7 +550,7 @@ test.describe('performance', () => {
       window.NanoLineChart('c', { data: [Array(n).fill(1)], labels: Array(n).fill('a'), seriesLabels: ['Visits'], table });
       return document.querySelector('.chart-sr') ? 'table' : document.querySelector('#c svg')!.getAttribute('aria-label');
     }));
-    expect(tables).toEqual(['table', 'Visits', 'table', 'Visits']);
+    expect(tables).toEqual(['table', 'Visits: 1 (501)', 'table', 'Visits: 1 (5)']);
   });
 
   test('a chart far off-screen is redrawn only when scrolled near', async ({ chart }) => {
@@ -559,4 +565,305 @@ test.describe('performance', () => {
     await settle(chart);
     expect(await svgWidth(chart)).toBe(400);
   });
+});
+
+test.describe('callbacks', () => {
+  /** Draws a chart whose formatValue runs `window.during` once it is set, then resizes it. */
+  const resizeWith = async (page: Page, during: string) => {
+    await page.evaluate(() => {
+      window.h = window.NanoLineChart('c', {
+        data: [[1, 2, 3]], labels: ['a', 'b', 'c'],
+        formatValue: (v: number) => { const f = window.during; window.during = null; if (f) f(); return String(v); },
+      });
+    });
+    await settle(page);
+    await page.evaluate(code => { window.during = new Function(code); }, during);
+    await page.evaluate(() => { document.getElementById('p')!.style.width = '500px'; });
+    await settle(page);
+  };
+
+  test('destroy() during a redraw removes the chart for good', async ({ chart }) => {
+    await resizeWith(chart, 'window.h.destroy()');
+    await setWidth(chart, 'p', 400);
+    await expect(chart.locator('#c')).toBeEmpty();
+  });
+
+  test('another chart drawn during a redraw replaces this one', async ({ chart }) => {
+    await resizeWith(chart, 'NanoPieChart("c", { data: [1, 2], labels: ["a", "b"], width: 300 })');
+    await setWidth(chart, 'p', 400);
+    await expect(chart.locator('.chart-slice')).toHaveCount(2);
+    await expect(chart.locator('.chart-series')).toHaveCount(0);
+    await chart.evaluate(() => { window.h.destroy(); });
+    await expect(chart.locator('.chart-slice')).toHaveCount(2);
+  });
+
+  test('another chart drawn during the first render replaces this one', async ({ chart }) => {
+    await chart.evaluate(() => {
+      window.NanoBarChart('c', { data: [[1, 2]], labels: ['a', 'b'] });
+      let done = false;
+      window.NanoLineChart('c', { data: [[1, 2]], labels: ['a', 'b'], formatValue: (v: number) => {
+        if (!done) { done = true; window.NanoPieChart('c', { data: [1, 2], labels: ['a', 'b'], width: 300 }); }
+        return String(v);
+      } });
+    });
+    await settle(chart);
+    await setWidth(chart, 'p', 400);
+    await expect(chart.locator('.chart-slice')).toHaveCount(2);
+    await expect(chart.locator('#c svg')).toHaveCount(1);
+  });
+
+  test('an exception during a new render keeps the previous chart working', async ({ chart }) => {
+    const threw = await chart.evaluate(() => {
+      window.NanoLineChart('c', { data: [[1, 2, 3]], labels: ['OLD', 'b', 'c'] });
+      try { window.NanoLineChart('c', { data: [[1, 2]], labels: ['a', 'b'], formatValue: () => { throw new Error('x'); } }); } catch { return true; }
+    });
+    expect(threw).toBe(true);
+    await settle(chart);
+    await setWidth(chart, 'p', 500);
+    expect(await svgWidth(chart)).toBe(500);
+    await chart.mouse.move(250, 150);
+    expect(await tooltip(chart)).toEqual(['b', '2']);
+  });
+
+  test('a late observer callback does not revive a destroyed chart', async ({ chart }) => {
+    const html = await chart.evaluate(async () => {
+      const callbacks: any[] = [];
+      const Native = window.IntersectionObserver;
+      window.IntersectionObserver = class { constructor(cb: any) { callbacks.push(cb); } observe() {} disconnect() {} } as any;
+      const h = window.NanoLineChart('c', { data: [[1, 2]], labels: ['a', 'b'] });
+      const wait = () => new Promise(r => setTimeout(r, 80));
+      callbacks[0]([{ isIntersecting: false }]);
+      await wait();
+      document.getElementById('p')!.style.width = '400px';
+      await wait();
+      h.destroy();
+      callbacks[0]([{ isIntersecting: true }]);
+      window.IntersectionObserver = Native;
+      return document.getElementById('c')!.innerHTML;
+    });
+    expect(html).toBe('');
+  });
+});
+
+test('an exception during a redraw keeps the old chart and its hover', async ({ page }) => {
+  await page.setContent('<!DOCTYPE html><body style="margin:0"><div id="p" style="width:600px"><div id="c"></div></div></body>');
+  await page.addStyleTag({ path: CSS });
+  await page.addScriptTag({ path: JS });
+  await page.evaluate(() => {
+    window.NanoLineChart('c', { data: [[1, 2, 3]], labels: ['a', 'b', 'c'], formatValue: (v: number) => { if (window.boom) throw new Error('x'); return String(v); } });
+  });
+  await settle(page);
+  await page.evaluate(() => { window.boom = true; });
+  await setWidth(page, 'p', 500);
+  await page.evaluate(() => { window.boom = false; });
+  await page.mouse.move(250, 120);
+  expect(await tooltip(page)).toEqual(['b', '2']);
+});
+
+test.describe('padding of the container', () => {
+  for (const type of ['Line', 'Bar', 'Pie']) for (const sizing of ['content-box', 'border-box']) {
+    test(`${type}: the chart fits the content width (${sizing})`, async ({ chart }) => {
+      const width = () => chart.evaluate(() => {
+        const c = document.getElementById('c')!, s = getComputedStyle(c);
+        const svg = c.querySelector('svg')!;
+        return { attr: Number(svg.getAttribute('width')), shown: Math.round(svg.getBoundingClientRect().width), content: c.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) };
+      });
+      await chart.evaluate(({ type, sizing }) => {
+        document.getElementById('c')!.style.cssText = `padding:0 40px 0 20px;border:3px solid;box-sizing:${sizing}`;
+        window['Nano' + type + 'Chart']('c', { data: type === 'Pie' ? [1, 2] : [[1, 2]], labels: ['a', 'b'] });
+      }, { type, sizing });
+      expect(await width()).toEqual({ attr: 534, shown: 534, content: 534 });
+      await settle(chart);
+      await setWidth(chart, 'p', 400);
+      expect(await width()).toEqual({ attr: 334, shown: 334, content: 334 });
+      await chart.evaluate(() => { document.getElementById('c')!.style.paddingRight = '20px'; });
+      await settle(chart);
+      expect((await width()).attr).toBe(354);
+    });
+  }
+
+  test('fractional widths and hidden padded containers', async ({ chart }) => {
+    const r = await chart.evaluate(async () => {
+      const wait = () => new Promise(r => setTimeout(r, 80));
+      let draws = 0;
+      const p = document.getElementById('p')!;
+      p.style.width = '500.6px';
+      window.NanoLineChart('c', { data: [[1, 2]], labels: ['a', 'b'], formatTooltip: () => [], formatValue: (v: number) => { if (v === 1) draws++; return String(v); } });
+      const first = draws;
+      await wait();
+      const redrawn = draws !== first;
+      p.style.cssText = 'display:none;width:300px';
+      document.getElementById('c')!.style.padding = '0 30px';
+      window.NanoLineChart('c', { data: [[1, 2]], labels: ['a', 'b'] });
+      const hidden = document.querySelector('#c svg')!.getAttribute('width');
+      p.style.display = 'block';
+      await wait();
+      return { redrawn, hidden, shown: document.querySelector('#c svg')!.getAttribute('width') };
+    });
+    expect(r).toEqual({ redrawn: false, hidden: '600', shown: '240' });
+  });
+});
+
+test.describe('extreme numbers', () => {
+  for (const values of [[-1e308, 1e308], [1e301, 1e301], [Number.MAX_VALUE, Number.MAX_VALUE], [1e-323, 2e-323], [0, 1e-102], [5e-324, 5e-324]]) {
+    for (const type of ['Line', 'Bar']) test(`${type}: ${values}`, async ({ chart }) => {
+      const html = await chart.evaluate(({ values, type }) => {
+        window['Nano' + type + 'Chart']('c', { data: [values, values], labels: ['a', 'b'], stacked: true });
+        return document.querySelector('#c svg')!.innerHTML;
+      }, { values, type });
+      expect(html).not.toMatch(/NaN|Infinity|undefined/);
+      expect((await yTicks(chart)).length).toBeGreaterThan(1);
+    });
+  }
+
+  test('neighbouring large integers stay apart', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoLineChart('c', { data: [[1e14, 1e14 + 1]], labels: ['a', 'b'] }); });
+    const [y1, y2] = [...(await seriesPath(chart))!.matchAll(/,([\d.]+)/g)].map(m => Number(m[1]));
+    expect(y1 - y2).toBeGreaterThan(200);
+  });
+
+  test('pie keeps the proportions of huge values', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoPieChart('c', { data: [1e308, 1e308], labels: ['a', 'b'], locale: 'en-US' }); });
+    await expect(chart.locator('.chart-slice')).toHaveCount(2);
+    expect(await cells(chart)).toEqual(['1E308', '50%', '1E308', '50%']);
+  });
+
+  test('small values next to large ones do not read as 0', async ({ chart }) => {
+    const read = (type: string, data: unknown) => chart.evaluate(({ type, data }) => {
+      window['Nano' + type + 'Chart']('c', { data, labels: ['a', 'b'], locale: 'en-US' });
+      return document.querySelector('.chart-sr td')!.textContent;
+    }, { type, data });
+    expect(await read('Line', [[0.001, 0.001]])).toBe('0.001');
+    expect(await read('Bar', [[0.00123, 1]])).toBe('0.00123');
+    expect(await read('Pie', [0.001, 0.1])).toBe('0.001');
+    expect(await read('Bar', [[1e-9, 1]])).toBe('1E-9');
+    expect(await read('Bar', [[0, 1]])).toBe('0');
+  });
+});
+
+test.describe('more details', () => {
+  test('strokeWidth is applied', async ({ chart }) => {
+    const width = (strokeWidth?: number) => chart.evaluate(strokeWidth => {
+      window.NanoLineChart('c', { data: [[1, 2]], labels: ['a', 'b'], strokeWidth });
+      return getComputedStyle(document.querySelector('.chart-series')!).strokeWidth;
+    }, strokeWidth);
+    expect(await width(10)).toBe('10px');
+    expect(await width()).toBe('2.5px');
+  });
+
+  test('labels beyond the data do not affect the layout', async ({ chart }) => {
+    const svg = (type: string, extra: string[], horizontal: boolean) => chart.evaluate(({ type, extra, horizontal }) => {
+      window['Nano' + type + 'Chart']('c', { data: [[1, 2, 3, 4]], labels: ['a', 'b', 'c', 'd', ...extra], horizontal });
+      return document.querySelector('#c svg')!.outerHTML;
+    }, { type, extra, horizontal });
+    for (const [type, horizontal] of [['Line', false], ['Bar', false], ['Bar', true]] as const)
+      expect(await svg(type, ['W'.repeat(200)], horizontal)).toBe(await svg(type, [], horizontal));
+  });
+
+  test('data changed in place: a resize updates the chart and the table', async ({ chart }) => {
+    await chart.evaluate(() => {
+      window.cfg = { data: [[1, 2]], labels: ['a', 'b'] };
+      window.NanoLineChart('c', window.cfg);
+    });
+    await settle(chart);
+    await chart.evaluate(() => { window.cfg.data[0][1] = 90; });
+    await setWidth(chart, 'p', 400);
+    expect(await cells(chart)).toEqual(['1', '90']);
+    expect(await yTicks(chart)).toContain('100');
+  });
+
+  test('a resize leaves other nodes in the container alone', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoLineChart('c', { data: [[1, 2]], labels: ['a', 'b'] }); });
+    await settle(chart);
+    await chart.evaluate(() => { document.getElementById('c')!.insertAdjacentHTML('afterbegin', '<i id="note">x</i>'); });
+    await setWidth(chart, 'p', 400);
+    await expect(chart.locator('#note')).toHaveCount(1);
+    await expect(chart.locator('#c svg')).toHaveCount(1);
+    expect(await svgWidth(chart)).toBe(400);
+  });
+
+  test('tooltip lines: empty hides, a line break is not two lines', async ({ chart }) => {
+    await chart.evaluate(() => {
+      const lines = [['A', 'B'], ['A\nB'], []];
+      window.NanoLineChart('c', { data: [[1, 1, 1]], labels: ['a', 'b', 'c'], formatTooltip: (_l: string, _v: number, _s: number) => lines[window.i] });
+    });
+    const at = async (i: number, x: number) => { await chart.evaluate(i => { window.i = i; }, i); await chart.mouse.move(x, 150); return (await tooltip(chart)).length; };
+    expect([await at(0, 10), await at(1, 300), await at(2, 590)]).toEqual([2, 1, 0]);
+  });
+
+  test('a pie with hundreds of slices draws them all', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoPieChart('c', { data: Array(700).fill(1), labels: Array.from({ length: 700 }, (_, i) => 's' + i) }); });
+    await expect(chart.locator('.chart-slice')).toHaveCount(700);
+    expect(await chart.locator('#c svg').getAttribute('aria-label')).toContain('(700)');
+  });
+
+  test('without a table the accessible name has the range and count of each series', async ({ chart }) => {
+    await chart.evaluate(() => { window.NanoLineChart('c', { data: [[3, null, 9], [1, 1, 1]], labels: ['a', 'b', 'c'], seriesLabels: ['X', 'Y'], table: false, locale: 'en-US' }); });
+    expect(await chart.locator('#c svg').getAttribute('aria-label')).toBe('X: 3 – 9 (2), Y: 1 (3)');
+  });
+});
+
+test.describe('edge cases', () => {
+  test('an empty colour list uses the default colours', async ({ chart }) => {
+    for (const type of ['Line', 'Bar', 'Pie']) {
+      const html = await chart.evaluate(type => {
+        window['Nano' + type + 'Chart']('c', { data: type === 'Pie' ? [1, 2] : [[1, 2]], labels: ['a', 'b'], colors: [] });
+        return document.querySelector('#c svg')!.innerHTML;
+      }, type);
+      expect(html).toContain('--chart-1');
+      expect(html).not.toContain('undefined');
+    }
+  });
+
+  test('a chart narrower than its labels is not mirrored', async ({ chart }) => {
+    const xs = await chart.evaluate(() => {
+      window.NanoLineChart('c', { data: [[1, 2, 3]], labels: ['a very long label', 'b', 'another very long label'], width: 60, height: 20 });
+      return [...document.querySelector('.chart-series')!.getAttribute('d')!.matchAll(/[ML]([-\d.]+)/g)].map(m => Number(m[1]));
+    });
+    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+  });
+
+  test('a nearly complete pie slice is drawn', async ({ chart }) => {
+    for (const donut of [false, true]) for (const small of [1e-3, 1e-5, 1e-7]) {
+      const box = await chart.evaluate(({ donut, small }) => {
+        window.NanoPieChart('c', { data: [small, 1], labels: ['a', 'b'], width: 120, height: 120, donut, donutWidth: 10, showLabels: false });
+        const r = document.querySelectorAll('.chart-slice')[1].getBoundingClientRect();
+        return [Math.round(r.width), Math.round(r.height)];
+      }, { donut, small });
+      expect(box).toEqual([100, 100]);
+    }
+  });
+
+  test('crossing the 500-row limit while resizing switches table and accessible name', async ({ chart }) => {
+    const state = () => chart.evaluate(() => [!!document.querySelector('.chart-sr'), document.querySelector('#c svg')!.getAttribute('role')]);
+    await chart.evaluate(() => {
+      window.cfg = { data: [Array(500).fill(1)], labels: Array(600).fill('a') };
+      window.NanoLineChart('c', window.cfg);
+    });
+    expect(await state()).toEqual([true, null]);
+    await settle(chart);
+    await chart.evaluate(() => { window.cfg.data[0].push(1); });
+    await setWidth(chart, 'p', 500);
+    expect(await state()).toEqual([false, 'img']);
+    await chart.evaluate(() => { window.cfg.data[0].pop(); });
+    await setWidth(chart, 'p', 400);
+    expect(await state()).toEqual([true, null]);
+  });
+});
+
+test('a formatTooltip that throws once works on the next move', async ({ page }) => {
+  await page.setContent('<!DOCTYPE html><body style="margin:0"><div id="c" style="width:600px"></div></body>');
+  await page.addScriptTag({ path: JS });
+  for (const type of ['Line', 'Bar', 'Pie']) {
+    await page.evaluate(type => {
+      let thrown = false;
+      window['Nano' + type + 'Chart']('c', { data: type === 'Pie' ? [1] : [[1, 2, 3]], labels: type === 'Pie' ? ['a'] : ['a', 'b', 'c'], height: 300,
+        formatTooltip: () => { if (!thrown) { thrown = true; throw new Error('once'); } return ['ok']; } });
+    }, type);
+    await page.mouse.move(300, 150);
+    await settle(page);
+    await page.mouse.move(301, 151);
+    expect(await tooltip(page), type).toEqual(['ok']);
+    await page.mouse.move(0, 700);
+  }
 });

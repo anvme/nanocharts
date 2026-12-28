@@ -2,6 +2,8 @@
 /// <reference path="./script-types.d.ts" />
 import { NanoBarChart, NanoLineChart, NanoPieChart } from './index';
 
-window.NanoLineChart = NanoLineChart;
-window.NanoBarChart = NanoBarChart;
-window.NanoPieChart = NanoPieChart;
+if (typeof window !== 'undefined') { // may be imported on a server
+  window.NanoLineChart = NanoLineChart;
+  window.NanoBarChart = NanoBarChart;
+  window.NanoPieChart = NanoPieChart;
+}

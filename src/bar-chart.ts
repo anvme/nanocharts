@@ -1,7 +1,7 @@
 import {
-  AxisOptions, ChartHandle, NO_CHART, PALETTE, Padding, SVG_NS, allIntegers, attachHoverListeners, dataTable, esc, labelStep, maxWidth,
-  categoryCount, niceTicks, numberFormatter, observeResize, resetContainer, resolveContainer, svgOpen, svgText, svgTooltip,
-  textMeasurer, toNumbers, useTable, valueDigits, writeChart
+  AxisOptions, ChartHandle, Drawing, HoverHandlers, Padding, SVG_NS, allIntegers, dataTable, esc, labelStep, maxWidth,
+  categoryCount, mount, niceTicks, num, numberFormatter, palette, ratio, summary, svgOpen, svgText, svgTooltip, textMeasurer,
+  toNumbers, useTable, valueDigits
 } from './shared';
 
 /**
@@ -9,7 +9,7 @@ import {
  */
 export interface BarChartConfig extends AxisOptions {
   /** Array of data series. Each inner array is one series of numeric values; `null` draws no bar. */
-  data: (number | null)[][];
+  data: (number | null | undefined)[][];
   /** Category labels. Must match the length of each data series. */
   labels: string[];
   /** X-axis title. */
@@ -65,28 +65,31 @@ function barShape(x: number, y: number, w: number, h: number, r: number, end: 't
  * Everything — bars, labels, tooltip — is SVG positioned with attributes: no inline styles.
  */
 export function NanoBarChart(target: string | HTMLElement, config: BarChartConfig): ChartHandle {
-  var labels = config.labels;
+  return mount(target, config.width, 600, true, function (container, width) { return draw(container, width, config); });
+}
+
+/** Sum that stops at the largest number instead of becoming Infinity. */
+function add(a: number, b: number): number { return Math.max(-Number.MAX_VALUE, Math.min(Number.MAX_VALUE, a + b)); }
+
+function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig): Drawing | null {
+  var catCount = categoryCount(config.data, config.labels);
+  if (!catCount) return null;
+  var labels = config.labels.slice(0, catCount);
   var xLabel = config.xLabel || '';
   var yLabel = config.yLabel || '';
-  var colors = config.colors || PALETTE;
+  var colors = palette(config.colors);
   var stacked = config.stacked === true;
   var horizontal = config.horizontal === true;
   var showTicks = config.showTicks !== false;
   var showGrid = config.showGrid !== false;
   var gridDashed = config.gridDashed === true;
   var hoverEnabled = config.hover !== false;
-  var barGap = config.barGap !== undefined ? config.barGap : 0.2;
-  var radius = config.barRadius || 0;
-  var fontSize = config.fontSize || 12;
+  var barGap = Math.min(1, num(config.barGap, 0.2, 0));
+  var radius = num(config.barRadius, 0, 0);
+  var fontSize = num(config.fontSize, 12, 1);
 
-  var container = resolveContainer(target);
-  if (!container) return NO_CHART;
-  var handle = resetContainer(container);
-  var catCount = categoryCount(config.data, labels);
-  if (!catCount) { container.innerHTML = ''; return handle; }
   var measure = textMeasurer(container, fontSize);
-  var chartWidth = config.width || container.clientWidth || 600;
-  var chartHeight = config.height || 350;
+  var chartHeight = num(config.height, 350, 1);
 
   var seriesCount = config.data.length;
   var si: number, ci: number, val: number, ti: number, idx: number;
@@ -104,19 +107,18 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
     var posSum = 0, negSum = 0;
     for (si = 0; si < seriesCount; si++) {
       val = data[si][ci] || 0;
-      if (stacked) { if (val >= 0) posSum += val; else negSum += val; }
+      if (stacked) { if (val >= 0) posSum = add(posSum, val); else negSum = add(negSum, val); }
       else { if (val > maxVal) maxVal = val; if (val < minVal) minVal = val; }
     }
     if (stacked) { if (posSum > maxVal) maxVal = posSum; if (negSum < minVal) minVal = negSum; }
   }
 
   // Nice, locale-formatted value ticks
-  var ticks = niceTicks(minVal, maxVal, config.tickCount || 5, allIntegers(data));
+  var ticks = niceTicks(minVal, maxVal, num(config.tickCount, 5, 1), allIntegers(data));
   var tickCount = ticks.length;
   var fmt = numberFormatter(config.locale, config.formatValue, valueDigits(ticks[1] - ticks[0]));
   minVal = ticks[0];
   maxVal = ticks[tickCount - 1];
-  var range = maxVal - minVal || 1;
   var tickLabels: string[] = [];
   for (ti = 0; ti < tickCount; ti++) tickLabels.push(fmt(ticks[ti]));
 
@@ -137,13 +139,13 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
       left: showTicks ? maxWidth(tickLabels, measure) + 8 : 2
     };
   var padding: Padding = {
-    top: dp.top !== undefined ? +dp.top : auto.top,
-    right: dp.right !== undefined ? +dp.right : auto.right,
-    bottom: dp.bottom !== undefined ? +dp.bottom : auto.bottom,
-    left: dp.left !== undefined ? +dp.left : auto.left
+    top: num(dp.top, auto.top, -Infinity),
+    right: num(dp.right, auto.right, -Infinity),
+    bottom: num(dp.bottom, auto.bottom, -Infinity),
+    left: num(dp.left, auto.left, -Infinity)
   };
-  var plotWidth = chartWidth - padding.left - padding.right;
-  var plotHeight = chartHeight - padding.top - padding.bottom;
+  var plotWidth = Math.max(1, chartWidth - padding.left - padding.right); // never negative: that would mirror the data
+  var plotHeight = Math.max(1, chartHeight - padding.top - padding.bottom);
   var plotBottom = padding.top + plotHeight;
 
   var gridPositions = new Float32Array(tickCount);
@@ -160,8 +162,8 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
   // value → pixel along the value axis
   function vpos(v: number): number {
     return horizontal
-      ? (padding.left + ((v - minVal) / range) * plotWidth)
-      : (padding.top + plotHeight - ((v - minVal) / range) * plotHeight);
+      ? (padding.left + ratio(v, minVal, maxVal) * plotWidth)
+      : (padding.top + plotHeight - ratio(v, minVal, maxVal) * plotHeight);
   }
   var zero = Math.round(vpos(0));
   for (ti = 0; ti < tickCount; ti++) gridPositions[ti] = Math.round(vpos(ticks[ti]));
@@ -173,8 +175,8 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
       val = data[si][ci] || 0;
       var from = 0, to = val;
       if (stacked) {
-        if (val >= 0) { from = posCum; posCum += val; to = posCum; }
-        else { from = negCum; negCum += val; to = negCum; }
+        if (val >= 0) { from = posCum; posCum = add(posCum, val); to = posCum; }
+        else { from = negCum; negCum = add(negCum, val); to = negCum; }
       }
       var p1 = Math.round(vpos(from)), p2 = Math.round(vpos(to));
       // Band position: categories run along the other axis; 1px surface gap between grouped bars
@@ -213,7 +215,7 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
   }
 
   // ── Phase 2: Build SVG string ──
-  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || seriesNames.join(', '), withTable);
+  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || (withTable ? '' : summary(seriesNames, data, fmt)), withTable);
 
   if (showGrid) {
     var gridPath = '';
@@ -270,38 +272,31 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
 
   svgMarkup += '</svg>';
 
-  // ── Phase 4: Single DOM write (+ hidden data table) ──
-  writeChart(container, svgMarkup, withTable ? function () {
+  // ── Phase 4: Hidden data table ──
+  var table = '';
+  if (withTable) {
     var rows: string[][] = [];
     for (var c = 0; c < catCount; c++) {
       var row = [labels[c]];
       for (var s = 0; s < seriesCount; s++) row.push(isNaN(data[s][c]) ? '–' : fmt(data[s][c]));
       rows.push(row);
     }
-    return dataTable(config.ariaLabel || '', [xLabel].concat(seriesNames), rows);
-  } : null);
-
-  // ── Phase 5: Auto-resize ──
-  if (!config.width) {
-    observeResize(container, function () { NanoBarChart(container!, config); }, true);
+    table = dataTable(config.ariaLabel || '', [xLabel].concat(seriesNames), rows);
   }
 
-  // ── Phase 6: Lazy hover ──
-  if (!hoverEnabled) return handle;
+  // ── Phase 5: Hover (runs after the SVG is on the page) ──
+  function hover(svgEl: SVGSVGElement): HoverHandlers {
+    var highlight: SVGPathElement | null = null;
+    var tip = svgTooltip(svgEl, chartWidth, chartHeight, fontSize, measure);
+    var last = -1; // bar shown now: moving within it costs nothing
 
-  var svgEl = container.firstChild as SVGSVGElement;
-  var highlight: SVGPathElement | null = null;
-  var tip = svgTooltip(svgEl, chartWidth, chartHeight, fontSize, measure);
-  var last = -1; // bar shown now: moving within it costs nothing
+    function hide() {
+      last = -1;
+      if (highlight) highlight.setAttribute('display', 'none');
+      tip.hide();
+    }
 
-  function hide() {
-    last = -1;
-    if (highlight) highlight.setAttribute('display', 'none');
-    tip.hide();
-  }
-
-  attachHoverListeners(container, svgEl,
-    function (mx, my) {
+    function move(mx: number, my: number) {
       if (mx < padding.left || mx > padding.left + plotWidth || my < padding.top || my > plotBottom) return hide();
 
       // Snap to category, then to the bar under the pointer. Grouped bars sit side by side along the
@@ -321,11 +316,14 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
       }
       if (bestIdx === -1) return hide(); // no value in any series
       if (bestIdx === last) return;
-      last = bestIdx;
 
       var bsi = (bestIdx / catCount) | 0;
       var bci = bestIdx % catCount;
       var v = data[bsi][bci];
+      var lines = config.formatTooltip
+        ? config.formatTooltip(labels[bci], v, bsi)
+        : [labels[bci], (seriesCount > 1 || config.seriesLabels ? seriesNames[bsi] + ': ' : '') + fmt(v)];
+      last = bestIdx; // after the user's formatter: if it throws, the next move tries again
       var hasBar = horizontal ? barW[bestIdx] > 0 : barH[bestIdx] > 0;
 
       if (!highlight) {
@@ -340,17 +338,16 @@ export function NanoBarChart(target: string | HTMLElement, config: BarChartConfi
         highlight.setAttribute('display', 'none');
       }
 
-      var lines = config.formatTooltip
-        ? config.formatTooltip(labels[bci], v, bsi)
-        : [labels[bci], (seriesCount > 1 || config.seriesLabels ? seriesNames[bsi] + ': ' : '') + fmt(v)];
 
       if (horizontal) {
         tip.show(lines, v < 0 ? barX[bestIdx] : barX[bestIdx] + barW[bestIdx], barY[bestIdx] + (barH[bestIdx] >> 1), 'right');
       } else {
         tip.show(lines, barX[bestIdx] + (barW[bestIdx] >> 1), barY[bestIdx], 'above');
       }
-    },
-    hide
-  );
-  return handle;
+    }
+
+    return { move: move, leave: hide };
+  }
+
+  return { svg: svgMarkup, table: table, hover: hoverEnabled ? hover : undefined };
 }

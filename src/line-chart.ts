@@ -1,7 +1,7 @@
 import {
-  AxisOptions, ChartHandle, NO_CHART, PALETTE, Padding, SVG_NS, allIntegers, attachHoverListeners, dataTable, esc, labelStep, maxWidth,
-  categoryCount, niceTicks, numberFormatter, observeResize, resetContainer, resolveContainer, svgOpen, svgText, svgTooltip,
-  textMeasurer, toNumbers, useTable, valueDigits, writeChart
+  AxisOptions, ChartHandle, Drawing, HoverHandlers, Padding, SVG_NS, allIntegers, dataTable, esc, labelStep, maxWidth,
+  categoryCount, mount, niceTicks, num, numberFormatter, palette, ratio, summary, svgOpen, svgText, svgTooltip, textMeasurer,
+  toNumbers, useTable, valueDigits
 } from './shared';
 
 /**
@@ -9,7 +9,7 @@ import {
  */
 export interface LineChartConfig extends AxisOptions {
   /** Array of data series. Each inner array is one series of numeric values; `null` leaves a gap in the line. */
-  data: (number | null)[][];
+  data: (number | null | undefined)[][];
   /** X-axis labels. Must match the length of each data series. */
   labels: string[];
   /** X-axis title. */
@@ -48,29 +48,29 @@ export interface LineChartConfig extends AxisOptions {
  * Everything — lines, labels, tooltip — is SVG positioned with attributes: no inline styles.
  */
 export function NanoLineChart(target: string | HTMLElement, config: LineChartConfig): ChartHandle {
-  var labels = config.labels;
+  return mount(target, config.width, 600, true, function (container, width) { return draw(container, width, config); });
+}
+
+function draw(container: HTMLElement, chartWidth: number, config: LineChartConfig): Drawing | null {
+  var pointCount = categoryCount(config.data, config.labels);
+  if (!pointCount) return null;
+  var labels = config.labels.slice(0, pointCount);
   var xLabel = config.xLabel || '';
   var yLabel = config.yLabel || '';
-  var colors = config.colors || PALETTE;
+  var colors = palette(config.colors);
 
   var smooth = config.smooth === true;
   var areaFill = config.areaFill === true;
-  var areaOpacity = config.areaOpacity !== undefined ? config.areaOpacity : 0.1;
+  var areaOpacity = num(config.areaOpacity, 0.1, 0);
   var showTicks = config.showTicks !== false;
   var showGrid = config.showGrid !== false;
   var gridDashed = config.gridDashed === true;
-  var strokeWidth = config.strokeWidth !== undefined ? config.strokeWidth : 2.5;
+  var strokeWidth = num(config.strokeWidth, 2.5, 0);
   var hoverEnabled = config.hover !== false;
-  var fontSize = config.fontSize || 12;
+  var fontSize = num(config.fontSize, 12, 1);
 
-  var container = resolveContainer(target);
-  if (!container) return NO_CHART;
-  var handle = resetContainer(container);
-  var pointCount = categoryCount(config.data, labels);
-  if (!pointCount) { container.innerHTML = ''; return handle; }
   var measure = textMeasurer(container, fontSize);
-  var chartWidth = config.width || container.clientWidth || 600;
-  var chartHeight = config.height || 350;
+  var chartHeight = num(config.height, 350, 1);
 
   var seriesCount = config.data.length;
   var seriesIndex: number, pointIndex: number, tickIndex: number;
@@ -92,12 +92,11 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
   if (minValue > maxValue) { minValue = 0; maxValue = 1; } // nothing but gaps
 
   // Nice, locale-formatted value ticks
-  var ticks = niceTicks(minValue, maxValue, config.tickCount || 5, allIntegers(data));
+  var ticks = niceTicks(minValue, maxValue, num(config.tickCount, 5, 1), allIntegers(data));
   var tickCount = ticks.length;
   var fmt = numberFormatter(config.locale, config.formatValue, valueDigits(ticks[1] - ticks[0]));
   minValue = ticks[0];
   maxValue = ticks[tickCount - 1];
-  var range = maxValue - minValue || 1;
   var tickLabels: string[] = [];
   for (tickIndex = 0; tickIndex < tickCount; tickIndex++) tickLabels.push(fmt(ticks[tickIndex]));
 
@@ -113,13 +112,13 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
     left: Math.max(showTicks ? maxWidth(tickLabels, measure) + 8 : 0, firstHalf + 2, Math.ceil(strokeWidth) + 4)
   };
   var padding: Padding = {
-    top: dp.top !== undefined ? +dp.top : auto.top,
-    right: dp.right !== undefined ? +dp.right : auto.right,
-    bottom: dp.bottom !== undefined ? +dp.bottom : auto.bottom,
-    left: dp.left !== undefined ? +dp.left : auto.left
+    top: num(dp.top, auto.top, -Infinity),
+    right: num(dp.right, auto.right, -Infinity),
+    bottom: num(dp.bottom, auto.bottom, -Infinity),
+    left: num(dp.left, auto.left, -Infinity)
   };
-  var plotWidth = chartWidth - padding.left - padding.right;
-  var plotHeight = chartHeight - padding.top - padding.bottom;
+  var plotWidth = Math.max(1, chartWidth - padding.left - padding.right); // never negative: that would mirror the data
+  var plotHeight = Math.max(1, chartHeight - padding.top - padding.bottom);
   var plotBottom = padding.top + plotHeight;
   var stepX = pointCount > 1 ? plotWidth / (pointCount - 1) : 0;
 
@@ -132,15 +131,15 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
     for (pointIndex = 0; pointIndex < pointCount; pointIndex++) {
       var coordIndex = seriesIndex * pointCount + pointIndex;
       coordsX[coordIndex] = round1(padding.left + pointIndex * stepX);
-      coordsY[coordIndex] = round1(padding.top + plotHeight - ((data[seriesIndex][pointIndex] - minValue) / range) * plotHeight);
+      coordsY[coordIndex] = round1(padding.top + plotHeight - ratio(data[seriesIndex][pointIndex], minValue, maxValue) * plotHeight);
     }
 
   var gridYPositions = new Float64Array(tickCount);
   for (tickIndex = 0; tickIndex < tickCount; tickIndex++)
-    gridYPositions[tickIndex] = Math.round(padding.top + plotHeight - ((ticks[tickIndex] - minValue) / range) * plotHeight);
+    gridYPositions[tickIndex] = Math.round(padding.top + plotHeight - ratio(ticks[tickIndex], minValue, maxValue) * plotHeight);
 
   // ── Phase 2: Build SVG string ──
-  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || seriesNames.join(', '), withTable);
+  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || (withTable ? '' : summary(seriesNames, data, fmt)), withTable);
 
   if (showGrid) {
     var gridPath = '';
@@ -187,10 +186,9 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
 
     var color = esc(colors[seriesIndex % colors.length]);
     if (areaPath)
-      svgMarkup += '<path d="' + areaPath + '" fill="' + color + '" fill-opacity="' + esc(areaOpacity) + '" class="chart-area"/>';
+      svgMarkup += '<path d="' + areaPath + '" fill="' + color + '" fill-opacity="' + areaOpacity + '" class="chart-area"/>';
     if (linePath)
-      svgMarkup += '<path d="' + linePath + '" class="chart-series" stroke="' + color + '"'
-        + (strokeWidth !== 2.5 ? ' stroke-width="' + esc(strokeWidth) + '"' : '') + '/>';
+      svgMarkup += '<path d="' + linePath + '" class="chart-series" stroke="' + color + '" stroke-width="' + strokeWidth + '"/>';
   }
 
   // ── Phase 3: Labels (SVG text) ──
@@ -206,38 +204,31 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
 
   svgMarkup += '</svg>';
 
-  // ── Phase 4: Single DOM write (+ hidden data table) ──
-  writeChart(container, svgMarkup, withTable ? function () {
+  // ── Phase 4: Hidden data table ──
+  var table = '';
+  if (withTable) {
     var rows: string[][] = [];
     for (var p = 0; p < pointCount; p++) {
       var row = [labels[p]];
       for (var s = 0; s < seriesCount; s++) row.push(isNaN(data[s][p]) ? '–' : fmt(data[s][p]));
       rows.push(row);
     }
-    return dataTable(config.ariaLabel || '', [xLabel].concat(seriesNames), rows);
-  } : null);
-
-  // ── Phase 5: Auto-resize ──
-  if (!config.width) {
-    observeResize(container, function () { NanoLineChart(container!, config); }, true);
+    table = dataTable(config.ariaLabel || '', [xLabel].concat(seriesNames), rows);
   }
 
-  // ── Phase 6: Lazy hover ──
-  if (!hoverEnabled) return handle;
+  // ── Phase 5: Hover (runs after the SVG is on the page) ──
+  function hover(svg: SVGSVGElement): HoverHandlers {
+    var indicator: SVGCircleElement | null = null;
+    var tip = svgTooltip(svg, chartWidth, chartHeight, fontSize, measure);
+    var last = -1; // point shown now: moving within it costs nothing
 
-  var svg = container.firstChild as SVGSVGElement;
-  var indicator: SVGCircleElement | null = null;
-  var tip = svgTooltip(svg, chartWidth, chartHeight, fontSize, measure);
-  var last = -1; // point shown now: moving within it costs nothing
+    function hide() {
+      last = -1;
+      if (indicator) indicator.setAttribute('display', 'none');
+      tip.hide();
+    }
 
-  function hide() {
-    last = -1;
-    if (indicator) indicator.setAttribute('display', 'none');
-    tip.hide();
-  }
-
-  attachHoverListeners(container, svg,
-    function (mouseX, mouseY) {
+    function move(mouseX: number, mouseY: number) {
       // Points can sit exactly on the edge of the plot: allow a few pixels around it
       if (mouseX < padding.left - 4 || mouseX > padding.left + plotWidth + 4 || mouseY < padding.top - 4 || mouseY > plotBottom + 4) return hide();
 
@@ -254,7 +245,11 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
       if (bestSeriesIndex === -1) return hide(); // a gap in every series
       var point = bestSeriesIndex * pointCount + nearestIndex;
       if (point === last) return;
-      last = point;
+      var v = data[bestSeriesIndex][nearestIndex];
+      var lines = config.formatTooltip
+        ? config.formatTooltip(labels[nearestIndex], v, bestSeriesIndex)
+        : [labels[nearestIndex], (seriesCount > 1 || config.seriesLabels ? seriesNames[bestSeriesIndex] + ': ' : '') + fmt(v)];
+      last = point; // after the user's formatter: if it throws, the next move tries again
 
       var pointX = coordsX[bestSeriesIndex * pointCount + nearestIndex];
       var pointY = coordsY[bestSeriesIndex * pointCount + nearestIndex];
@@ -269,13 +264,11 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
       indicator.setAttribute('fill', colors[bestSeriesIndex % colors.length]);
       indicator.removeAttribute('display');
 
-      var v = data[bestSeriesIndex][nearestIndex];
-      var lines = config.formatTooltip
-        ? config.formatTooltip(labels[nearestIndex], v, bestSeriesIndex)
-        : [labels[nearestIndex], (seriesCount > 1 || config.seriesLabels ? seriesNames[bestSeriesIndex] + ': ' : '') + fmt(v)];
       tip.show(lines, pointX, pointY - 6, 'above');
-    },
-    hide
-  );
-  return handle;
+    }
+
+    return { move: move, leave: hide };
+  }
+
+  return { svg: svgMarkup, table: table, hover: hoverEnabled ? hover : undefined };
 }

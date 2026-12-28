@@ -1,6 +1,6 @@
 import {
-  ChartHandle, NO_CHART, PALETTE, SVG_NS, TooltipLines, attachHoverListeners, dataTable, esc, maxWidth, numberFormatter, observeResize,
-  resetContainer, resolveContainer, svgOpen, svgTooltip, textMeasurer, toNumbers, useTable, valueDigits, writeChart
+  ChartHandle, Drawing, HoverHandlers, SVG_NS, TooltipLines, dataTable, esc, maxWidth, mount, num, numberFormatter, palette, svgOpen,
+  svgTooltip, textMeasurer, toNumbers, useTable
 } from './shared';
 
 /**
@@ -8,7 +8,7 @@ import {
  */
 export interface PieChartConfig {
   /** One numeric value per slice. Missing (`null`) and negative values get no slice. */
-  data: (number | null)[];
+  data: (number | null | undefined)[];
   /** Label per slice. Must match data length. */
   labels: string[];
   /** Color per slice: any CSS colour or `var(--token)`. Defaults to `--chart-1`… */
@@ -29,7 +29,7 @@ export interface PieChartConfig {
   locale?: string;
   /** Formats a slice value for the tooltip and table. Overrides `locale`. */
   formatValue?: (value: number) => string;
-  /** Custom tooltip text: return one string per line. */
+  /** Custom tooltip text: return one string per line, or an empty array for no tooltip. */
   formatTooltip?: (label: string, value: number, percent: number) => TooltipLines;
   /** Accessible name: caption of the hidden data table, or the SVG's aria-label when `table` is false. */
   ariaLabel?: string;
@@ -45,24 +45,24 @@ var TWO_PI = Math.PI * 2;
  * Creates a high-performance SVG pie/donut chart inside the specified container (id or element).
  */
 export function NanoPieChart(target: string | HTMLElement, config: PieChartConfig): ChartHandle {
+  return mount(target, config.width, 350, num(config.height, 0, 1) > 0, function (container, width) { return draw(container, width, config); });
+}
+
+function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig): Drawing | null {
   var labels = config.labels;
-  var colors = config.colors || PALETTE;
+  var colors = palette(config.colors);
   var isDonut = config.donut === true;
-  var donutWidth = config.donutWidth !== undefined ? config.donutWidth : 60;
+  var donutWidth = num(config.donutWidth, 60, 0);
   var showLabels = config.showLabels !== false;
   var hoverEnabled = config.hover !== false;
-  var fontSize = config.fontSize || 12;
+  var fontSize = num(config.fontSize, 12, 1);
   var pct = new Intl.NumberFormat(config.locale, { style: 'percent', maximumFractionDigits: 0 });
   var pct1 = new Intl.NumberFormat(config.locale, { style: 'percent', maximumFractionDigits: 1 });
 
-  var container = resolveContainer(target);
-  if (!container) return NO_CHART;
-  var handle = resetContainer(container);
   var measure = textMeasurer(container, fontSize);
-  var chartWidth = config.width || container.clientWidth || 350;
-  var chartHeight = config.height || chartWidth;
+  var chartHeight = num(config.height, chartWidth, 1);
   var sliceCount = Math.min(config.data.length, labels.length);
-  if (!sliceCount) { container.innerHTML = ''; return handle; }
+  if (!sliceCount) return null;
   var data = toNumbers(config.data, sliceCount); // NaN = missing
   var withTable = useTable(config.table, sliceCount);
   var i: number;
@@ -71,8 +71,9 @@ export function NanoPieChart(target: string | HTMLElement, config: PieChartConfi
   // Missing and negative values have no slice
   function amount(s: number): number { return data[s] > 0 ? data[s] : 0; }
   var total = 0, largest = 0;
-  for (i = 0; i < sliceCount; i++) { total += amount(i); largest = Math.max(largest, amount(i)); }
-  var fmt = numberFormatter(config.locale, config.formatValue, largest > 0 ? valueDigits(largest) : 2);
+  for (i = 0; i < sliceCount; i++) largest = Math.max(largest, amount(i));
+  for (i = 0; i < sliceCount; i++) total += amount(i) / largest; // in parts of the largest: can't overflow
+  var fmt = numberFormatter(config.locale, config.formatValue);
 
   var startAngles = new Float64Array(sliceCount);
   var endAngles = new Float64Array(sliceCount);
@@ -82,7 +83,7 @@ export function NanoPieChart(target: string | HTMLElement, config: PieChartConfi
 
   for (i = 0; i < sliceCount; i++) {
     startAngles[i] = angle;
-    shares[i] = total > 0 ? amount(i) / total : 0;
+    shares[i] = total > 0 ? amount(i) / largest / total : 0;
     angle += shares[i] * TWO_PI;
     endAngles[i] = angle;
     labelTexts.push(labels[i] + ' ' + pct.format(shares[i]));
@@ -106,7 +107,7 @@ export function NanoPieChart(target: string | HTMLElement, config: PieChartConfi
     var ox1 = centerX + outerR * cos1, oy1 = centerY + outerR * sin1;
     var ox2 = centerX + outerR * cos2, oy2 = centerY + outerR * sin2;
     // A full circle can't be one arc: split it
-    if (endAngles[s] - startAngles[s] >= TWO_PI - 0.0001) {
+    if (endAngles[s] - startAngles[s] >= TWO_PI - 0.01) {
       var outer = 'M' + (centerX - outerR) + ',' + centerY + 'a' + outerR + ',' + outerR + ' 0 1 1 ' + (2 * outerR) + ',0a' + outerR + ',' + outerR + ' 0 1 1 ' + (-2 * outerR) + ',0Z';
       return innerR
         ? outer + 'M' + (centerX - innerR) + ',' + centerY + 'a' + innerR + ',' + innerR + ' 0 1 0 ' + (2 * innerR) + ',0a' + innerR + ',' + innerR + ' 0 1 0 ' + (-2 * innerR) + ',0Z'
@@ -128,11 +129,10 @@ export function NanoPieChart(target: string | HTMLElement, config: PieChartConfi
   }
 
   // ── Phase 2: Build SVG string ──
-  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || labelTexts.join(', '), withTable);
+  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || (withTable ? '' : labelTexts.slice(0, 10).join(', ') + (sliceCount > 10 ? '… (' + sliceCount + ')' : '')), withTable);
 
   for (i = 0; i < sliceCount; i++) {
-    // Skip tiny slices (<0.5°) to avoid rendering artifacts
-    if (endAngles[i] - startAngles[i] < 0.009) continue;
+    if (!shares[i]) continue;
     svgMarkup += '<path d="' + slicePath(i) + '" fill="' + esc(colors[i % colors.length]) + '" class="chart-slice"' + (isDonut ? ' fill-rule="evenodd"' : '') + '/>';
   }
 
@@ -153,36 +153,29 @@ export function NanoPieChart(target: string | HTMLElement, config: PieChartConfi
 
   svgMarkup += '</svg>';
 
-  // ── Phase 4: Single DOM write (+ hidden data table) ──
-  writeChart(container, svgMarkup, withTable ? function () {
+  // ── Phase 4: Hidden data table ──
+  var table = '';
+  if (withTable) {
     var rows: string[][] = [];
     for (var s = 0; s < sliceCount; s++)
       rows.push([labels[s], isNaN(data[s]) ? '–' : fmt(data[s]), isNaN(data[s]) ? '–' : pct1.format(shares[s])]);
-    return dataTable(config.ariaLabel || '', ['', 'Value', '%'], rows);
-  } : null);
-
-  // ── Phase 5: Auto-resize ──
-  if (!config.width) {
-    observeResize(container, function () { NanoPieChart(container!, config); }, !!config.height);
+    table = dataTable(config.ariaLabel || '', ['', 'Value', '%'], rows);
   }
 
-  // ── Phase 6: Lazy hover ──
-  if (!hoverEnabled) return handle;
+  // ── Phase 5: Hover (runs after the SVG is on the page) ──
+  function hover(svgEl: SVGSVGElement): HoverHandlers {
+    var highlight: SVGPathElement | null = null;
+    var tip = svgTooltip(svgEl, chartWidth, chartHeight, fontSize, measure);
+    var lastSlice = -1;
+    var lines: TooltipLines = [];
 
-  var svgEl = container.firstChild as SVGSVGElement;
-  var highlight: SVGPathElement | null = null;
-  var tip = svgTooltip(svgEl, chartWidth, chartHeight, fontSize, measure);
-  var lastSlice = -1;
-  var lines: TooltipLines = [];
+    function hide() {
+      if (highlight) highlight.setAttribute('display', 'none');
+      tip.hide();
+      lastSlice = -1;
+    }
 
-  function hide() {
-    if (highlight) highlight.setAttribute('display', 'none');
-    tip.hide();
-    lastSlice = -1;
-  }
-
-  attachHoverListeners(container, svgEl,
-    function (mx, my) {
+    function move(mx: number, my: number) {
       var dx = mx - centerX, dy = my - centerY;
       var dist = Math.sqrt(dx * dx + dy * dy);
       if (dist > outerR || dist < innerR) return hide();
@@ -203,17 +196,19 @@ export function NanoPieChart(target: string | HTMLElement, config: PieChartConfi
         svgEl.appendChild(highlight);
       }
       if (hitSlice !== lastSlice) {
-        lastSlice = hitSlice;
         highlight.setAttribute('d', slicePath(hitSlice));
         lines = config.formatTooltip
           ? config.formatTooltip(labels[hitSlice], data[hitSlice], shares[hitSlice] * 100)
           : [labels[hitSlice], fmt(data[hitSlice]) + ' (' + pct1.format(shares[hitSlice]) + ')'];
+        lastSlice = hitSlice;
       }
       highlight.removeAttribute('display');
 
       tip.show(lines, mx, my - 6, 'above');
-    },
-    hide
-  );
-  return handle;
+    }
+
+    return { move: move, leave: hide };
+  }
+
+  return { svg: svgMarkup, table: table, hover: hoverEnabled ? hover : undefined };
 }
