@@ -1,48 +1,19 @@
-import type { AxisOptions, ChartHandle, Drawing, HoverHandlers, Padding } from './shared';
-import {
-  allIntegers, categoryCount, dataTable, esc, labelStep, maxWidth, mount, niceTicks, num, numberFormatter,
-  palette, ratio, summary, SVG_NS, svgOpen, svgText, svgTooltip, textMeasurer, toNumbers, useTable,
-  valueDigits
-} from './shared';
+import type { ChartHandle, Drawing, HoverHandlers } from './shared';
+import type { XYConfig } from './axes';
+import { esc, labelStep, maxWidth, mount, num, ratio, SVG_NS, svgText, svgTooltip } from './shared';
+import { finish, plotArea, readSeries, tooltipLines, valueAxis } from './axes';
 
-/**
- * Configuration for a chart instance.
- */
-export interface LineChartConfig extends AxisOptions {
-  /** Array of data series. Each inner array is one series of numeric values; `null` leaves a gap in the line. */
-  data: (number | null | undefined)[][];
-  /** X-axis labels. Must match the length of each data series. */
-  labels: string[];
-  /** X-axis title. */
-  xLabel?: string;
-  /** Y-axis title. */
-  yLabel?: string;
-  /** Colors for each series: any CSS colour, `currentColor` or `var(--token)`. Defaults to `--chart-1`… */
-  colors?: string[];
-  /** Chart width in pixels. Defaults to container's clientWidth or 600. */
-  width?: number;
-  /** Chart height in pixels. Defaults to 350. */
-  height?: number;
+/** Configuration for a line chart instance. A `null` in the data leaves a gap in the line. */
+export interface LineChartConfig extends XYConfig {
   /** Catmull-Rom spline smoothing. Default false. */
   smooth?: boolean;
   /** Semi-transparent fill under each series. Default false. */
   areaFill?: boolean;
   /** Area fill opacity. Default 0.1. */
   areaOpacity?: number;
-  /** Show X/Y tick labels. Default true. */
-  showTicks?: boolean;
-  /** Show grid lines. Default true. */
-  showGrid?: boolean;
-  /** Dashed grid lines. Default false. */
-  gridDashed?: boolean;
   /** Series stroke width. Default 2.5. */
   strokeWidth?: number;
-  /** Enable hover tooltip + indicator. Default true. */
-  hover?: boolean;
-  /** Chart padding {top, right, bottom, left}. Sides left out are sized automatically to fit the labels. */
-  padding?: Partial<Padding>;
 }
-
 
 /**
  * Creates a high-performance SVG line chart inside the specified container (id or element).
@@ -52,103 +23,53 @@ export function NanoLineChart(target: string | HTMLElement, config: LineChartCon
   return mount(target, config.width, 600, true, function (container, width) { return draw(container, width, config); });
 }
 
-function draw(container: HTMLElement, chartWidth: number, config: LineChartConfig): Drawing | null {
-  var pointCount = categoryCount(config.data, config.labels);
-  if (!pointCount) return null;
-  var labels = config.labels.slice(0, pointCount);
-  var xLabel = config.xLabel || '';
-  var yLabel = config.yLabel || '';
-  var colors = palette(config.colors);
+/** One decimal: whole pixels make slow slopes and smooth curves look wobbly. */
+function round1(v: number): number { return Math.round(v * 10) / 10; }
 
+function draw(container: HTMLElement, chartWidth: number, config: LineChartConfig): Drawing | null {
+  var series = readSeries(container, chartWidth, config);
+  if (!series) return null;
+  var chart = series; // not null, also inside the functions below
+  var data = series.data, labels = series.labels, colors = series.colors, measure = series.measure, showTicks = series.showTicks;
+  var pointCount = series.count, seriesCount = data.length;
   var smooth = config.smooth === true;
   var areaFill = config.areaFill === true;
   var areaOpacity = num(config.areaOpacity, 0.1, 0);
-  var showTicks = config.showTicks !== false;
-  var showGrid = config.showGrid !== false;
-  var gridDashed = config.gridDashed === true;
   var strokeWidth = num(config.strokeWidth, 2.5, 0);
-  var hoverEnabled = config.hover !== false;
-  var fontSize = num(config.fontSize, 12, 1);
-
-  var measure = textMeasurer(container, fontSize);
-  var chartHeight = num(config.height, 350, 1);
-
-  var seriesCount = config.data.length;
-  var seriesIndex: number, pointIndex: number, tickIndex: number;
-  var data: number[][] = []; // NaN = gap
-  for (seriesIndex = 0; seriesIndex < seriesCount; seriesIndex++) data.push(toNumbers(config.data[seriesIndex], pointCount));
-  var withTable = useTable(config.table, pointCount);
-  var seriesNames: string[] = [];
-  for (seriesIndex = 0; seriesIndex < seriesCount; seriesIndex++)
-    seriesNames.push((config.seriesLabels && config.seriesLabels[seriesIndex]) || (seriesCount > 1 ? 'Series ' + (seriesIndex + 1) : yLabel || 'Value'));
+  var seriesIndex: number, pointIndex: number;
 
   // ── Phase 1: Pure math (zero DOM) ──
   var minValue = Infinity, maxValue = -Infinity; // comparisons skip NaN
   for (seriesIndex = 0; seriesIndex < seriesCount; seriesIndex++)
-    for (pointIndex = 0; pointIndex < data[seriesIndex].length; pointIndex++) {
+    for (pointIndex = 0; pointIndex < pointCount; pointIndex++) {
       if (data[seriesIndex][pointIndex] < minValue) minValue = data[seriesIndex][pointIndex];
       if (data[seriesIndex][pointIndex] > maxValue) maxValue = data[seriesIndex][pointIndex];
     }
-
   if (minValue > maxValue) { minValue = 0; maxValue = 1; } // nothing but gaps
+  var axis = valueAxis(series, config, minValue, maxValue);
 
-  // Nice, locale-formatted value ticks
-  var ticks = niceTicks(minValue, maxValue, num(config.tickCount, 5, 1), allIntegers(data));
-  var tickCount = ticks.length;
-  var fmt = numberFormatter(config.locale, config.formatValue, valueDigits(ticks[1] - ticks[0]));
-  minValue = ticks[0];
-  maxValue = ticks[tickCount - 1];
-  var tickLabels: string[] = [];
-  for (tickIndex = 0; tickIndex < tickCount; tickIndex++) tickLabels.push(fmt(ticks[tickIndex]));
+  // First/last x labels are centred on the edge points, so leave half their width
+  var strokeRoom = Math.ceil(strokeWidth) + 4;
+  function half(label: string): number { return showTicks ? Math.ceil(measure(label) / 2) : 0; }
+  var plot = plotArea(series, config, {
+    top: Math.max(showTicks ? Math.ceil(series.fontSize / 2) + 2 : 0, strokeRoom),
+    right: Math.max(half(labels[pointCount - 1]) + 2, strokeRoom),
+    bottom: showTicks ? series.fontSize + 12 : strokeRoom,
+    left: Math.max(showTicks ? maxWidth(axis.labels, measure) + 8 : 0, half(labels[0]) + 2, strokeRoom)
+  });
+  var stepX = pointCount > 1 ? plot.width / (pointCount - 1) : 0;
 
-  // Auto padding: first/last x labels are centred on the edge points, so leave half their width
-  var dp = config.padding || {};
-  var titleRoom = fontSize + 8;
-  var firstHalf = showTicks ? Math.ceil(measure(labels[0]) / 2) : 0;
-  var lastHalf = showTicks ? Math.ceil(measure(labels[pointCount - 1]) / 2) : 0;
-  var auto: Padding = {
-    top: Math.max(showTicks ? Math.ceil(fontSize / 2) + 2 : 0, Math.ceil(strokeWidth) + 4) + (yLabel ? titleRoom : 0),
-    right: Math.max(lastHalf + 2, Math.ceil(strokeWidth) + 4),
-    bottom: (showTicks ? fontSize + 12 : Math.ceil(strokeWidth) + 4) + (xLabel ? titleRoom : 0),
-    left: Math.max(showTicks ? maxWidth(tickLabels, measure) + 8 : 0, firstHalf + 2, Math.ceil(strokeWidth) + 4)
-  };
-  var padding: Padding = {
-    top: num(dp.top, auto.top, -Infinity),
-    right: num(dp.right, auto.right, -Infinity),
-    bottom: num(dp.bottom, auto.bottom, -Infinity),
-    left: num(dp.left, auto.left, -Infinity)
-  };
-  var plotWidth = Math.max(1, chartWidth - padding.left - padding.right); // never negative: that would mirror the data
-  var plotHeight = Math.max(1, chartHeight - padding.top - padding.bottom);
-  var plotBottom = padding.top + plotHeight;
-  var stepX = pointCount > 1 ? plotWidth / (pointCount - 1) : 0;
-
-  // One decimal: whole pixels make slow slopes and smooth curves look wobbly
-  function round1(v: number): number { return Math.round(v * 10) / 10; }
-  var totalCoords = seriesCount * pointCount;
-  var coordsX = new Float64Array(totalCoords);
-  var coordsY = new Float64Array(totalCoords);
-  for (seriesIndex = 0; seriesIndex < seriesCount; seriesIndex++)
-    for (pointIndex = 0; pointIndex < pointCount; pointIndex++) {
-      var coordIndex = seriesIndex * pointCount + pointIndex;
-      coordsX[coordIndex] = round1(padding.left + pointIndex * stepX);
-      coordsY[coordIndex] = round1(padding.top + plotHeight - ratio(data[seriesIndex][pointIndex], minValue, maxValue) * plotHeight);
-    }
-
-  var gridYPositions = new Float64Array(tickCount);
-  for (tickIndex = 0; tickIndex < tickCount; tickIndex++)
-    gridYPositions[tickIndex] = Math.round(padding.top + plotHeight - ratio(ticks[tickIndex], minValue, maxValue) * plotHeight);
-
-  // ── Phase 2: Build SVG string ──
-  var svgMarkup = svgOpen(chartWidth, chartHeight, fontSize, config.ariaLabel || (withTable ? '' : summary(seriesNames, data, fmt)), withTable);
-
-  if (showGrid) {
-    var gridPath = '';
-    for (tickIndex = 0; tickIndex < tickCount; tickIndex++)
-      gridPath += 'M' + padding.left + ',' + gridYPositions[tickIndex] + 'H' + (padding.left + plotWidth);
-    svgMarkup += '<path d="' + gridPath + '" class="chart-grid"' + (gridDashed ? ' stroke-dasharray="3 4"' : '') + '/>';
+  function yOf(value: number): number { return plot.bottom - ratio(value, axis.min, axis.max) * plot.height; }
+  var coordsX = new Float64Array(pointCount); // the same for every series
+  var coordsY = new Float64Array(seriesCount * pointCount);
+  for (pointIndex = 0; pointIndex < pointCount; pointIndex++) {
+    coordsX[pointIndex] = round1(plot.left + pointIndex * stepX);
+    for (seriesIndex = 0; seriesIndex < seriesCount; seriesIndex++)
+      coordsY[seriesIndex * pointCount + pointIndex] = round1(yOf(data[seriesIndex][pointIndex]));
   }
 
+  // ── Phase 2: Lines and areas ──
+  var marks = '';
   for (seriesIndex = 0; seriesIndex < seriesCount; seriesIndex++) {
     var ci = seriesIndex * pointCount;
     var linePath = '', areaPath = '';
@@ -159,7 +80,7 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
       while (to < pointCount && !isNaN(coordsY[ci + to])) to++;
       if (to === from) continue;
 
-      var pathData = 'M' + coordsX[ci + from] + ',' + coordsY[ci + from];
+      var pathData = 'M' + coordsX[from] + ',' + coordsY[ci + from];
       if (to - from === 1) {
         pathData += 'h0'; // a lone point: the round line cap draws a dot
       } else if (smooth) {
@@ -167,60 +88,41 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
         for (pointIndex = from; pointIndex < to - 1; pointIndex++) {
           var prevI = Math.max(from, pointIndex - 1);
           var next2I = Math.min(to - 1, pointIndex + 2);
-          var curX = coordsX[ci + pointIndex], curY = coordsY[ci + pointIndex];
-          var nextX = coordsX[ci + pointIndex + 1], nextY = coordsY[ci + pointIndex + 1];
-          var prevX = coordsX[ci + prevI], prevY = coordsY[ci + prevI];
-          var next2X = coordsX[ci + next2I], next2Y = coordsY[ci + next2I];
+          var curX = coordsX[pointIndex], curY = coordsY[ci + pointIndex];
+          var nextX = coordsX[pointIndex + 1], nextY = coordsY[ci + pointIndex + 1];
+          var prevX = coordsX[prevI], prevY = coordsY[ci + prevI];
+          var next2X = coordsX[next2I], next2Y = coordsY[ci + next2I];
           pathData += 'C' + round1(curX + (nextX - prevX) / 6) + ',' + round1(curY + (nextY - prevY) / 6)
             + ' ' + round1(nextX - (next2X - curX) / 6) + ',' + round1(nextY - (next2Y - curY) / 6)
             + ' ' + nextX + ',' + nextY;
         }
       } else {
         for (pointIndex = from + 1; pointIndex < to; pointIndex++)
-          pathData += 'L' + coordsX[ci + pointIndex] + ',' + coordsY[ci + pointIndex];
+          pathData += 'L' + coordsX[pointIndex] + ',' + coordsY[ci + pointIndex];
       }
 
       linePath += pathData;
       if (areaFill && to - from > 1)
-        areaPath += pathData + 'L' + coordsX[ci + to - 1] + ',' + plotBottom + 'L' + coordsX[ci + from] + ',' + plotBottom + 'Z';
+        areaPath += pathData + 'L' + coordsX[to - 1] + ',' + plot.bottom + 'L' + coordsX[from] + ',' + plot.bottom + 'Z';
     }
 
     var color = esc(colors[seriesIndex % colors.length]);
     if (areaPath)
-      svgMarkup += '<path d="' + areaPath + '" fill="' + color + '" fill-opacity="' + areaOpacity + '" class="chart-area"/>';
+      marks += '<path d="' + areaPath + '" fill="' + color + '" fill-opacity="' + areaOpacity + '" class="chart-area"/>';
     if (linePath)
-      svgMarkup += '<path d="' + linePath + '" class="chart-series" stroke="' + color + '" stroke-width="' + strokeWidth + '"/>';
+      marks += '<path d="' + linePath + '" class="chart-series" stroke="' + color + '" stroke-width="' + strokeWidth + '"/>';
   }
 
-  // ── Phase 3: Labels (SVG text) ──
-  if (showTicks) {
-    for (tickIndex = 0; tickIndex < tickCount; tickIndex++)
-      svgMarkup += svgText(padding.left - 6, gridYPositions[tickIndex], 'chart-tick', 'end', tickLabels[tickIndex], '0.32em');
-    var step = labelStep(labels, stepX || plotWidth, measure, config.labelStep);
-    for (pointIndex = 0; pointIndex < pointCount; pointIndex += step)
-      svgMarkup += svgText(Math.round(coordsX[pointIndex]), plotBottom + 8, 'chart-tick', 'middle', labels[pointIndex], '0.71em');
-  }
-  if (xLabel) svgMarkup += svgText(Math.round(padding.left + plotWidth / 2), chartHeight - 4, 'chart-title', 'middle', xLabel);
-  if (yLabel) svgMarkup += svgText(0, fontSize, 'chart-title', 'start', yLabel);
+  // ── Phase 3: Category labels ──
+  var categoryLabels = '', every: number;
+  if (showTicks)
+    for (pointIndex = 0, every = labelStep(labels, stepX || plot.width, measure, config.labelStep); pointIndex < pointCount; pointIndex += every)
+      categoryLabels += svgText(Math.round(coordsX[pointIndex]), plot.bottom + 8, 'chart-tick', 'middle', labels[pointIndex], '0.71em');
 
-  svgMarkup += '</svg>';
-
-  // ── Phase 4: Hidden data table ──
-  var table = '';
-  if (withTable) {
-    var rows: string[][] = [];
-    for (var p = 0; p < pointCount; p++) {
-      var row = [labels[p]];
-      for (var s = 0; s < seriesCount; s++) row.push(isNaN(data[s][p]) ? '–' : fmt(data[s][p]));
-      rows.push(row);
-    }
-    table = dataTable(config.ariaLabel || '', [xLabel].concat(seriesNames), rows);
-  }
-
-  // ── Phase 5: Hover (runs after the SVG is on the page) ──
+  // ── Phase 4: Hover (runs after the SVG is on the page) ──
   function hover(svg: SVGSVGElement): HoverHandlers {
     var indicator: SVGCircleElement | null = null;
-    var tip = svgTooltip(svg, chartWidth, chartHeight, fontSize, measure);
+    var tip = svgTooltip(svg, chartWidth, chart.height, chart.fontSize, measure);
     var last = -1; // point shown now: moving within it costs nothing
 
     function hide() {
@@ -231,9 +133,9 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
 
     function move(mouseX: number, mouseY: number) {
       // Points can sit exactly on the edge of the plot: allow a few pixels around it
-      if (mouseX < padding.left - 4 || mouseX > padding.left + plotWidth + 4 || mouseY < padding.top - 4 || mouseY > plotBottom + 4) return hide();
+      if (mouseX < plot.left - 4 || mouseX > plot.right + 4 || mouseY < plot.top - 4 || mouseY > plot.bottom + 4) return hide();
 
-      var relativeX = Math.max(0, Math.min(plotWidth, mouseX - padding.left));
+      var relativeX = Math.max(0, Math.min(plot.width, mouseX - plot.left));
       var nearestIndex = stepX ? (relativeX / stepX + 0.5) | 0 : 0;
       if (nearestIndex >= pointCount) nearestIndex = pointCount - 1;
 
@@ -246,14 +148,10 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
       if (bestSeriesIndex === -1) return hide(); // a gap in every series
       var point = bestSeriesIndex * pointCount + nearestIndex;
       if (point === last) return;
-      var v = data[bestSeriesIndex][nearestIndex];
-      var lines = config.formatTooltip
-        ? config.formatTooltip(labels[nearestIndex], v, bestSeriesIndex)
-        : [labels[nearestIndex], (seriesCount > 1 || config.seriesLabels ? seriesNames[bestSeriesIndex] + ': ' : '') + fmt(v)];
+      var lines = tooltipLines(chart, config, axis, bestSeriesIndex, nearestIndex);
       last = point; // after the user's formatter: if it throws, the next move tries again
 
-      var pointX = coordsX[bestSeriesIndex * pointCount + nearestIndex];
-      var pointY = coordsY[bestSeriesIndex * pointCount + nearestIndex];
+      var pointX = coordsX[nearestIndex], pointY = coordsY[point];
 
       if (!indicator) {
         indicator = document.createElementNS(SVG_NS, 'circle') as SVGCircleElement;
@@ -271,5 +169,5 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
     return { move: move, leave: hide };
   }
 
-  return { svg: svgMarkup, table: table, hover: hoverEnabled ? hover : undefined };
+  return finish(series, config, axis, plot, axis.ticks.map(function (tick) { return Math.round(yOf(tick)); }), false, marks, categoryLabels, hover);
 }
