@@ -1,19 +1,7 @@
-/* ── nanocharts: pure SVG, positioned with attributes (no inline styles, CSP-safe) ── */
-/* ── Themeable via CSS custom properties. Colours follow Bootstrap tokens when present:
-      Bootstrap 6 (--bs-fg-*, or unprefixed --fg-* when compiled from source), Bootstrap 5.3
-      (--bs-secondary-color…), then plain fallbacks. ── */
+/* ── nanocharts: pure SVG, positioned with attributes (no inline styles, CSP-safe) ──
+   Shared rules. The --nc-* colours come from the theme that scripts/styles.mjs puts in front.
+   Pages set --chart-* anywhere (:root, a container…) to override single colours. ── */
 .chart {
-  --chart-surface: var(--bs-bg-body, var(--bg-body, var(--bs-body-bg, #fff)));
-  --chart-grid: var(--bs-border-color, var(--border-color, #e0e0e0));
-  --chart-text: var(--bs-fg-3, var(--fg-3, var(--bs-secondary-color, #666)));
-  --chart-title: var(--bs-fg-1, var(--fg-1, var(--bs-emphasis-color, #333)));
-  --chart-zero-line: var(--bs-fg-4, var(--fg-4, var(--bs-tertiary-color, #999)));
-  --chart-indicator-stroke: var(--chart-surface);
-  --chart-indicator-bar-fill: rgb(255 255 255 / .25);
-  --chart-indicator-bar-stroke: none;
-  --chart-tooltip-bg: var(--bs-fg-1, var(--fg-1, var(--bs-emphasis-color, rgb(0 0 0 / .85))));
-  --chart-tooltip-color: var(--chart-surface);
-
   contain: strict;
   display: block;
   max-width: 100%;
@@ -24,7 +12,7 @@
 /* ── Grid: solid, pixel-perfect ── */
 .chart-grid {
   fill: none;
-  stroke: var(--chart-grid);
+  stroke: var(--chart-grid, var(--nc-grid));
   stroke-width: 1;
   shape-rendering: crispEdges;
   pointer-events: none;
@@ -33,7 +21,7 @@
 /* ── Zero line (bi-polar data) ── */
 .chart-zero {
   fill: none;
-  stroke: var(--chart-zero-line);
+  stroke: var(--chart-zero-line, var(--nc-zero));
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
@@ -55,7 +43,6 @@
 /* ── Series paths ── */
 .chart-series {
   fill: none;
-  stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
@@ -67,26 +54,26 @@
 
 /* ── Labels ── */
 .chart-tick {
-  fill: var(--chart-text);
+  fill: var(--chart-text, var(--nc-text));
 }
 .chart-title {
-  fill: var(--chart-title);
+  fill: var(--chart-title, var(--nc-title));
   font-weight: 600;
 }
 
 /* ── Hover indicators (created on first hover) ── */
 .chart-indicator {
-  stroke: var(--chart-indicator-stroke);
+  stroke: var(--chart-indicator-stroke, var(--nc-surface));
   stroke-width: 2;
   pointer-events: none;
 }
 path.chart-indicator {
-  fill: var(--chart-indicator-bar-fill);
-  stroke: var(--chart-indicator-bar-stroke);
+  fill: var(--chart-indicator-bar-fill, var(--nc-hover));
+  stroke: none;
 }
 .chart-slice ~ path.chart-indicator {
   fill: none;
-  stroke: var(--chart-indicator-stroke);
+  stroke: var(--chart-indicator-stroke, var(--nc-surface));
   stroke-width: 3;
 }
 
@@ -95,10 +82,10 @@ path.chart-indicator {
   pointer-events: none;
 }
 .chart-tooltip-bg {
-  fill: var(--chart-tooltip-bg);
+  fill: var(--chart-tooltip-bg, var(--nc-tooltip));
 }
 .chart-tooltip-text {
-  fill: var(--chart-tooltip-color);
+  fill: var(--chart-tooltip-color, var(--nc-surface));
 }
 
 /* ── Data table for screen readers (visually hidden) ── */
@@ -112,43 +99,4 @@ path.chart-indicator {
   clip: rect(0, 0, 0, 0) !important;
   white-space: nowrap !important;
   border: 0 !important;
-}
-
-/* ── Dark fallbacks (only used when the page has no Bootstrap tokens) ── */
-@media (prefers-color-scheme: dark) {
-  .chart:not([data-chart-theme="light"]) {
-    --chart-surface: var(--bs-bg-body, var(--bg-body, var(--bs-body-bg, #1a1d20)));
-    --chart-grid: var(--bs-border-color, var(--border-color, #2d333b));
-    --chart-text: var(--bs-fg-3, var(--fg-3, var(--bs-secondary-color, #8b949e)));
-    --chart-title: var(--bs-fg-1, var(--fg-1, var(--bs-emphasis-color, #c9d1d9)));
-    --chart-zero-line: var(--bs-fg-4, var(--fg-4, var(--bs-tertiary-color, #555d66)));
-    --chart-indicator-bar-fill: rgb(255 255 255 / .15);
-    --chart-tooltip-bg: var(--bs-fg-1, var(--fg-1, var(--bs-emphasis-color, #f0f6fc)));
-  }
-
-  /* Explicit light: site forces light while the OS is dark */
-  [data-bs-theme="light"] .chart,
-  .light .chart,
-  .chart-light .chart {
-    --chart-surface: var(--bs-bg-body, var(--bg-body, var(--bs-body-bg, #fff)));
-    --chart-grid: var(--bs-border-color, var(--border-color, #e0e0e0));
-    --chart-text: var(--bs-fg-3, var(--fg-3, var(--bs-secondary-color, #666)));
-    --chart-title: var(--bs-fg-1, var(--fg-1, var(--bs-emphasis-color, #333)));
-    --chart-zero-line: var(--bs-fg-4, var(--fg-4, var(--bs-tertiary-color, #999)));
-    --chart-indicator-bar-fill: rgb(255 255 255 / .25);
-    --chart-tooltip-bg: var(--bs-fg-1, var(--fg-1, var(--bs-emphasis-color, rgb(0 0 0 / .85))));
-  }
-}
-
-/* ── Explicit dark: Bootstrap [data-bs-theme="dark"], Tailwind .dark, or .chart-dark ── */
-[data-bs-theme="dark"] .chart,
-.dark .chart,
-.chart-dark .chart {
-  --chart-surface: var(--bs-bg-body, var(--bg-body, var(--bs-body-bg, #1a1d20)));
-  --chart-grid: var(--bs-border-color, var(--border-color, #2d333b));
-  --chart-text: var(--bs-fg-3, var(--fg-3, var(--bs-secondary-color, #8b949e)));
-  --chart-title: var(--bs-fg-1, var(--fg-1, var(--bs-emphasis-color, #c9d1d9)));
-  --chart-zero-line: var(--bs-fg-4, var(--fg-4, var(--bs-tertiary-color, #555d66)));
-  --chart-indicator-bar-fill: rgb(255 255 255 / .15);
-  --chart-tooltip-bg: var(--bs-fg-1, var(--fg-1, var(--bs-emphasis-color, #f0f6fc)));
 }
