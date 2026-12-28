@@ -1004,3 +1004,21 @@ test.describe('Trusted Types', () => {
     await expect(page.locator('#c')).toBeEmpty();
   });
 });
+
+test('category labels never overlap, however many there are', async ({ chart }) => {
+  for (const type of ['Line', 'Bar']) for (const n of [5, 40, 300, 5000]) {
+    const { gaps, count } = await chart.evaluate(({ type, n }) => {
+      let measured = 0;
+      const labels = Array.from({ length: n }, (_, i) => (i % 7 ? 'd' : 'A longer label ') + i);
+      const native = CanvasRenderingContext2D.prototype.measureText;
+      CanvasRenderingContext2D.prototype.measureText = function (t) { measured++; return native.call(this, t); };
+      window['Nano' + type + 'Chart']('c', { data: [labels.map((_, i) => i)], labels, table: false });
+      CanvasRenderingContext2D.prototype.measureText = native;
+      const boxes = [...document.querySelectorAll('#c text[dy="0.71em"]')].map(t => t.getBoundingClientRect());
+      return { gaps: boxes.slice(1).map((b, i) => b.left - boxes[i].right), count: measured };
+    }, { type, n });
+    expect(gaps.length, `${type} ${n}`).toBeGreaterThan(1);
+    expect(Math.min(...gaps), `${type} ${n}`).toBeGreaterThan(0);
+    if (n === 5000) expect(count).toBeLessThan(200);
+  }
+});

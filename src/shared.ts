@@ -156,8 +156,16 @@ export function maxWidth(texts: string[], measure: (t: string) => number): numbe
 export function labelStep(labels: string[], slot: number, measure: (t: string) => number, forced?: number): number {
   var every = Math.round(num(forced, 0, 1));
   if (every) return every;
-  var needed = maxWidth(labels, measure) + 12;
-  return slot > 0 ? Math.max(1, Math.ceil(needed / slot)) : 1;
+  if (!(slot > 0)) return 1;
+  // Measure only labels that would be drawn: start with the closest spacing possible, widen until they fit
+  var gap = 12;
+  for (var step = Math.max(1, Math.ceil(gap / slot)); ;) {
+    var widest = 0;
+    for (var i = 0; i < labels.length; i += step) widest = Math.max(widest, measure(labels[i]));
+    var needed = Math.ceil((widest + gap) / slot);
+    if (needed <= step) return step;
+    step = needed;
+  }
 }
 
 /** SVG <text> markup. */

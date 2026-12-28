@@ -168,16 +168,20 @@ function draw(container: HTMLElement, chartWidth: number, config: BarChartConfig
   if (showTicks) {
     // Horizontal: labels are stacked rows, so only their height matters
     var step = labelStep(labels, groupSize, horizontal ? function () { return fontSize; } : measure, config.labelStep);
+    var labelEnd = -Infinity;
     for (ci = 0; ci < catCount; ci += step) {
       var centre = Math.round((horizontal ? plot.top : plot.left) + ci * groupSize + groupSize / 2);
       if (horizontal) {
         categoryLabels += svgText(plot.left - 6, centre, 'chart-tick', 'end', labels[ci], '0.32em');
         continue;
       }
-      // Keep edge labels inside the chart
-      var half = measure(labels[ci]) / 2;
-      var anchor = centre - half < 0 ? 'start' : centre + half > chartWidth ? 'end' : 'middle';
+      // Keep edge labels inside the chart; one that is pushed onto its neighbour is left out
+      var size = measure(labels[ci]);
+      var anchor = centre - size / 2 < 0 ? 'start' : centre + size / 2 > chartWidth ? 'end' : 'middle';
       var x = anchor === 'start' ? Math.max(0, centre - groupSize / 2) : anchor === 'end' ? chartWidth : centre;
+      var labelStart = anchor === 'start' ? x : anchor === 'end' ? x - size : x - size / 2;
+      if (labelStart < labelEnd && !config.labelStep) continue;
+      labelEnd = labelStart + size + 2;
       categoryLabels += svgText(Math.round(x), plot.bottom + 8, 'chart-tick', anchor, labels[ci], '0.71em');
     }
   }
