@@ -48,6 +48,8 @@ import * as min from '@anvme/nanocharts/min';
 import '@anvme/nanocharts/iife';
 import '@anvme/nanocharts/style.css';
 import '@anvme/nanocharts/style.min.css';
+import '@anvme/nanocharts/style.bootstrap5.css';
+import '@anvme/nanocharts/style.tailwind.min.css';
 const config: LineChartConfig = { data: [[1, null, undefined, 3]], labels: ['a', 'b', 'c', 'd'], formatTooltip: (l, v) => [l, v.toFixed(1)] };
 const chart: ChartHandle = NanoLineChart('c', config);
 chart.destroy();

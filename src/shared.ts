@@ -13,12 +13,16 @@ export var SVG_NS: string = 'http://www.w3.org/2000/svg';
 /**
  * Default series palette. Each colour is a CSS custom property with a fallback,
  * so a page can retheme charts from CSS (`--chart-1`…`--chart-8`) without passing `colors`.
+ * The stylesheets for Bootstrap and Tailwind set `--nc-1`…`--nc-8` to the framework's own colours; one that is
+ * missing in a custom build falls back to ours.
  * The fallbacks have at least 3:1 contrast on both light and dark backgrounds, and neighbours stay
  * distinguishable with colour-vision deficiency, so one set works in both modes.
  */
 var PALETTE: string[] = [
-  'var(--chart-1, #3273D6)', 'var(--chart-2, #00917A)', 'var(--chart-3, #DE4437)', 'var(--chart-4, #0086A8)',
-  'var(--chart-5, #C26A00)', 'var(--chart-6, #8A5FD6)', 'var(--chart-7, #5F8A00)', 'var(--chart-8, #C9478F)'
+  'var(--chart-1, var(--nc-1, #3273D6))', 'var(--chart-2, var(--nc-2, #00917A))',
+  'var(--chart-3, var(--nc-3, #DE4437))', 'var(--chart-4, var(--nc-4, #0086A8))',
+  'var(--chart-5, var(--nc-5, #C26A00))', 'var(--chart-6, var(--nc-6, #8A5FD6))',
+  'var(--chart-7, var(--nc-7, #5F8A00))', 'var(--chart-8, var(--nc-8, #C9478F))'
 ];
 
 /** Colours from the config, or the default palette. */

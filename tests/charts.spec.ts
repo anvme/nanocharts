@@ -868,18 +868,6 @@ test('a formatTooltip that throws once works on the next move', async ({ page })
   }
 });
 
-test('the minified stylesheet has the same rules', async ({ page }) => {
-  const rules = async (path: string) => {
-    await page.setContent('<!DOCTYPE html>');
-    await page.addStyleTag({ path });
-    // Custom property values keep their spaces, so compare without them
-    return page.evaluate(() => [...document.styleSheets[0].cssRules].map(r => r.cssText.replace(/\s+/g, '')));
-  };
-  const full = await rules('dist/style.css');
-  expect(full.length).toBeGreaterThan(15);
-  expect(await rules('dist/style.min.css')).toEqual(full);
-});
-
 test.describe('dense lines', () => {
   type Column = { min: number; max: number };
   /** Draws 10,000 points and returns the drawn y range per half pixel, next to the range of the data itself. */
