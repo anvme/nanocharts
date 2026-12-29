@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { brotliCompressSync, constants } from 'node:zlib';
 
 const limits = {
-  'dist/nanocharts.min.global.js': 8000, 'dist/index.min.js': 8000, 'dist/style.min.css': 720,
-  'dist/nanocharts.bootstrap5.min.js': 8700, 'dist/nanocharts.bootstrap6.min.js': 8700, 'dist/nanocharts.tailwind.min.js': 8800,
+  'dist/nanocharts.min.global.js': 14200, 'dist/index.min.js': 14200, 'dist/style.min.css': 720,
+  'dist/nanocharts.bootstrap5.min.js': 15000, 'dist/nanocharts.bootstrap6.min.js': 15000, 'dist/nanocharts.tailwind.min.js': 15200,
 };
 
 for (const [file, limit] of Object.entries(limits)) {

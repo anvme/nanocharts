@@ -6,7 +6,7 @@
   <title>nanocharts — Examples</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
-  <link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css" rel="stylesheet" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.2.0/dist/style.min.css" rel="stylesheet" crossorigin="anonymous">
   <link id="hljs-light" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github.min.css" rel="stylesheet" crossorigin="anonymous">
   <link id="hljs-dark" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github-dark.min.css" rel="stylesheet" crossorigin="anonymous" disabled>
   <script>
@@ -28,6 +28,7 @@
     .code-tabs .nav-link { font-size: .75rem; border-radius: .25rem .25rem 0 0; color: var(--bs-body-color); }
     .code-tabs .nav-link.active { background: var(--bs-tertiary-bg); border-color: var(--bs-border-color) var(--bs-border-color) var(--bs-tertiary-bg); }
     .code-block { padding: .75rem 1rem; max-height: 320px; overflow: auto; }
+    .card-header > div { flex-shrink: 0; }
     /* Metric badges */
     .metric-badges { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
     .metric-badge {
@@ -109,10 +110,11 @@
 <nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom mb-4 sticky-top">
   <div class="container">
     <a class="navbar-brand fw-bold" href="#">nanocharts</a>
-    <span class="badge bg-primary-subtle text-primary-emphasis">v1.1.0</span>
+    <span class="badge bg-primary-subtle text-primary-emphasis">v1.2.0</span>
     <ul class="navbar-nav me-auto ms-3 gap-1">
       <li class="nav-item"><a class="nav-link py-1 px-2" href="#line"><i class="bi bi-graph-up me-1"></i>Line</a></li>
       <li class="nav-item"><a class="nav-link py-1 px-2" href="#bar"><i class="bi bi-bar-chart me-1"></i>Bar</a></li>
+      <li class="nav-item"><a class="nav-link py-1 px-2" href="#scatter"><i class="bi bi-record-circle me-1"></i>Scatter</a></li>
       <li class="nav-item"><a class="nav-link py-1 px-2" href="#pie"><i class="bi bi-pie-chart me-1"></i>Pie</a></li>
       <li class="nav-item"><a class="nav-link py-1 px-2" href="#docs"><i class="bi bi-book me-1"></i>Docs</a></li>
     </ul>
@@ -135,12 +137,12 @@
   <div class="row mb-4">
     <div class="col">
       <h1 class="h3">Examples</h1>
-      <p class="text-body-secondary mb-2">Lightweight SVG charts. Zero dependencies, typed. Line, bar &amp; pie.</p>
+      <p class="text-body-secondary mb-2">Lightweight SVG charts. Zero dependencies, typed. Line, bar, scatter &amp; pie.</p>
       <div class="d-flex gap-2 flex-wrap">
-        <span class="badge bg-success-subtle text-success-emphasis">~8.3 KB brotli</span>
-        <span class="badge bg-body-secondary text-body-secondary">~9.3 KB gzip</span>
-        <span class="badge bg-body-secondary text-body-secondary">JS ~7.7 KB + CSS ~0.6 KB brotli</span>
-        <span class="badge bg-body-secondary text-body-secondary">~20 KB + ~2 KB min</span>
+        <span class="badge bg-success-subtle text-success-emphasis">~14.5 KB brotli</span>
+        <span class="badge bg-body-secondary text-body-secondary">~16 KB gzip</span>
+        <span class="badge bg-body-secondary text-body-secondary">JS ~13.9 KB + CSS ~0.6 KB brotli</span>
+        <span class="badge bg-body-secondary text-body-secondary">~40 KB + ~2 KB min</span>
       </div>
     </div>
   </div>
@@ -153,13 +155,13 @@
         <div class="input-group input-group-sm">
           <span class="input-group-text">CSS</span>
           <input type="text" class="form-control font-monospace" id="cdn-css" readonly
-            value='&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css" rel="stylesheet" crossorigin="anonymous"&gt;'>
+            value='&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.2.0/dist/style.min.css" rel="stylesheet" crossorigin="anonymous"&gt;'>
           <button class="btn btn-outline-secondary cdn-copy" data-target="cdn-css"><i class="bi bi-clipboard"></i></button>
         </div>
         <div class="input-group input-group-sm">
           <span class="input-group-text">JS</span>
           <input type="text" class="form-control font-monospace" id="cdn-js" readonly
-            value='&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js" crossorigin="anonymous"&gt;&lt;/script&gt;'>
+            value='&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.2.0/dist/nanocharts.min.global.js" crossorigin="anonymous"&gt;&lt;/script&gt;'>
           <button class="btn btn-outline-secondary cdn-copy" data-target="cdn-js"><i class="bi bi-clipboard"></i></button>
         </div>
       </div>
@@ -377,6 +379,135 @@
         </div>
       </div>
     </div>
+
+    <!-- Average Line -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Average Line <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-average"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-average"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-average"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-average">NanoLineChart('container', {
+  data: [[32, 41, 38, 52, 47, 29, 35]],
+  labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  yLabel: 'Orders',
+  referenceLine: { value: 'average' }
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Target + Limit Lines -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Target + Limit Lines <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-limits"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-limits"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-limits"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-limits">NanoLineChart('container', {
+  data: [[180, 210, 195, 260, 240, 225, 205]],
+  labels: ['10:00', '10:05', '10:10', '10:15', '10:20', '10:25', '10:30'],
+  smooth: true,
+  formatValue: v =&gt; v + ' ms',
+  referenceLine: [
+    { value: 200, label: 'Target', color: '#00917A' },
+    { value: 300, label: 'Limit', color: '#DE4437' }
+  ]
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Legend <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-legend"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-legend"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-legend"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-legend">NanoLineChart('container', {
+  data: [
+    [320, 380, 350, 420, 460, 440, 510],
+    [210, 190, 240, 260, 230, 280, 300],
+    [90, 120, 110, 140, 170, 160, 190]
+  ],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+  yLabel: 'Visits',
+  seriesLabels: ['Search', 'Direct', 'Social'],
+  legend: true
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Coloured Zones -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Coloured Zones <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-zones"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-zones"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-zones"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-zones">NanoLineChart('container', {
+  data: [[68, 72, 75, 88, 104, 92, 78, 71]],
+  labels: ['6:00', '7:00', '8:00', '9:00', '10:00', '11:00', '12:00', '13:00'],
+  smooth: true,
+  referenceZone: [
+    { from: 60, to: 80, label: 'Normal', color: '#00917A' },
+    { from: 100, label: 'Too high', color: '#DE4437' }
+  ]
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tooltip with All Series -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Tooltip with All Series <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="line-all"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-line-all"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="line-all"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-line-all">NanoLineChart('container', {
+  data: [
+    [320, 380, 350, 420, 460, 440, 510],
+    [210, 190, 240, 260, 230, 280, 300],
+    [90, 120, 110, 140, 170, 160, 190]
+  ],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+  yLabel: 'Visits',
+  seriesLabels: ['Search', 'Direct', 'Social'],
+  smooth: true,
+  tooltip: 'all',
+  legend: true
+});</code></pre>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== BAR CHARTS ==================== -->
@@ -532,6 +663,229 @@
         </div>
       </div>
     </div>
+
+    <!-- Average of Stacked Bars -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Average of Stacked Bars <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-average"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-average"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-average"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-average">NanoBarChart('container', {
+  data: [
+    [24, 30, 28, 36, 33, 40],
+    [12, 10, 16, 14, 20, 18]
+  ],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  yLabel: 'Orders',
+  seriesLabels: ['Web', 'Shop'],
+  stacked: true,
+  barRadius: 3,
+  referenceLine: { value: 'average', label: 'Average total' }
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Horizontal Bars with a Goal -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Horizontal Bars with a Goal <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-goal"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-goal"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-goal"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-goal">NanoBarChart('container', {
+  data: [[82, 64, 91, 47, 73]],
+  labels: ['North', 'South', 'East', 'West', 'Online'],
+  horizontal: true,
+  formatValue: v =&gt; v + '%',
+  referenceLine: { value: 75, label: 'Goal' }
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bars with a Line -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Bars with a Line <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-line"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-line"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-line"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-line">NanoBarChart('container', {
+  data: [
+    [24, 30, 28, 36, 33, 40],
+    [22, 25, 29, 32, 35, 38]
+  ],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  yLabel: 'Sales (k)',
+  seriesLabels: ['Sales', 'Plan'],
+  seriesTypes: ['bar', 'line'],
+  colors: ['var(--chart-1, #3273D6)', '#C26A00'],
+  legend: true
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Minimum, Median, Maximum -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Minimum, Median, Maximum <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-minmax"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-minmax"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-minmax"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-minmax">NanoBarChart('container', {
+  data: [[14, 22, 18, 35, 27, 19, 24]],
+  labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  barRadius: 3,
+  referenceLine: [
+    { value: 'min', color: '#00917A' },
+    { value: 'median' },
+    { value: 'max', color: '#DE4437' }
+  ]
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stacked, with Gaps and Numbers in the Legend -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Stacked, with Gaps and Numbers in the Legend <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-all"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-all"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-all"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-all">NanoBarChart('container', {
+  data: [
+    [98, 105, 118, 132, 126, 140, 88, 72, 112, 129, 122],
+    [88, 98, 93, 141, 154, 129, 78, 67, 120, 138, 124],
+    [62, 59, 70, 73, 66, 76, 50, 39, 60, 71, 66],
+    [48, 46, 52, 56, 63, 59, 43, 41, 47, 54, 57],
+    [42, 49, 52, 60, 62, 60, 39, 34, 53, 63, 65]
+  ],
+  labels: ['18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec', '23 Dec', '24 Dec', '25 Dec', '26 Dec', '27 Dec', 'Today'],
+  seriesLabels: ['Tokens', 'Trading', 'Tools', 'Accounts', 'Other'],
+  formatValue: v =&gt; v + 'K',
+  stacked: true,
+  stackGap: 1,
+  barRadius: 3,
+  tooltip: 'all',
+  legend: { value: 'last' }
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stacked to 100% -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Stacked to 100% <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="bar-percent"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-bar-percent"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="bar-percent"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-bar-percent">NanoBarChart('container', {
+  data: [
+    [24, 30, 28, 36, 33, 40],
+    [12, 10, 16, 14, 20, 18],
+    [6, 9, 7, 12, 8, 15]
+  ],
+  labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  seriesLabels: ['Web', 'Shop', 'Phone'],
+  stacked: 'percent',
+  stackGap: 1,
+  tooltip: 'all',
+  legend: { value: 'total' }
+});</code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SCATTER CHARTS ==================== -->
+  <h2 id="scatter" class="h5 mb-3 mt-4"><i class="bi bi-record-circle me-2"></i>Scatter Chart <span class="badge text-bg-success ms-1">New in 1.2.0</span></h2>
+
+  <div class="row">
+    <!-- Scatter with Two Series -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Scatter with Two Series <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="scatter-basic"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-scatter-basic"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="scatter-basic"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-scatter-basic">NanoScatterChart('container', {
+  data: [
+    [[158, 52], [163, 57], [167, 66], [172, 64], [176, 75], [181, 79], [186, 88]],
+    [[155, 49], [160, 60], [165, 58], [169, 69], [174, 67], [179, 83], [183, 77]]
+  ],
+  xLabel: 'Height (cm)',
+  yLabel: 'Weight (kg)',
+  seriesLabels: ['Team A', 'Team B'],
+  legend: true
+});</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scatter with Average and Zone -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Scatter with Average and Zone <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="scatter-zone"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-scatter-zone"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="scatter-zone"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-scatter-zone">NanoScatterChart('container', {
+  data: [[[5, 120], [12, 180], [18, 160], [25, 240], [31, 210], [38, 290], [44, 260], [52, 340]]],
+  xLabel: 'Users online',
+  yLabel: 'Response time',
+  pointRadius: 6,
+  formatValue: v =&gt; v + ' ms',
+  referenceLine: { value: 'average' },
+  referenceZone: { from: 300, label: 'Slow', color: '#DE4437' }
+});</code></pre>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== PIE CHARTS ==================== -->
@@ -672,6 +1026,30 @@
         </div>
       </div>
     </div>
+
+    <!-- Donut with a Legend -->
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><span>Donut with a Legend <span class="badge text-bg-success ms-1">New in 1.2.0</span></span></span>
+          <div>
+            <button class="btn btn-sm btn-outline-secondary randomize-btn me-1" data-chart="pie-legend"><i class="bi bi-shuffle"></i></button>
+            <button class="btn btn-sm btn-outline-secondary copy-btn" data-target="code-pie-legend"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="pie-legend"></div></div>
+        <div class="card-footer bg-body-tertiary">
+          <pre class="mb-0 small"><code id="code-pie-legend">NanoPieChart('container', {
+  data: [42, 28, 14, 9, 4, 3],
+  labels: ['Search', 'Direct', 'Social', 'Email', 'Ads', 'Partners'],
+  donut: true,
+  donutWidth: 50,
+  showLabels: false,
+  legend: { value: 'percent' }
+});</code></pre>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== DOCUMENTATION ==================== -->
@@ -683,14 +1061,13 @@
     <div class="card-body">
       <h6>npm / yarn / pnpm</h6>
       <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-bash">npm install @anvme/nanocharts</code></pre>
-      <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-javascript">import { NanoLineChart, NanoBarChart, NanoPieChart } from '@anvme/nanocharts';
-import '@anvme/nanocharts/style.css';
-
-// Bootstrap 5.3: one import, no stylesheet
-import { NanoLineChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
+      <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-javascript">import { NanoLineChart, NanoBarChart, NanoScatterChart, NanoPieChart } from '@anvme/nanocharts';
+import '@anvme/nanocharts/style.css';</code></pre>
+      <p class="mb-2">Or, for Bootstrap 5.3, one import and no stylesheet:</p>
+      <pre class="mb-3 small bg-body-tertiary rounded p-3"><code class="language-javascript">import { NanoLineChart, NanoBarChart, NanoScatterChart, NanoPieChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
       <h6>CDN (no build step)</h6>
-      <pre class="mb-0 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css" rel="stylesheet"&gt;
-&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js"&gt;&lt;/script&gt;</code></pre>
+      <pre class="mb-0 small bg-body-tertiary rounded p-3"><code class="language-xml">&lt;link href="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.2.0/dist/style.min.css" rel="stylesheet"&gt;
+&lt;script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.2.0/dist/nanocharts.min.global.js"&gt;&lt;/script&gt;</code></pre>
       <h6 class="mt-3">Versions</h6>
       <p class="mb-2">Use one. The Bootstrap and Tailwind versions need no stylesheet, and charts need no <code>colors</code>.</p>
       <div class="table-responsive">
@@ -732,10 +1109,14 @@ import { NanoLineChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
             <tr><td class="ps-3"><code>showTicks</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show X/Y tick labels.</td></tr>
             <tr><td class="ps-3"><code>showGrid</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show grid lines.</td></tr>
             <tr><td class="ps-3"><code>gridDashed</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Dashed grid lines.</td></tr>
+            <tr><td class="ps-3"><code>referenceLine</code></td><td><code>object | object[]</code></td><td>&mdash;</td><td class="pe-3">Dashed lines at a number, or at the <code>'average'</code>, <code>'median'</code>, <code>'min'</code> or <code>'max'</code> of the data: <code>{ value, label, series, color }</code>. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
+            <tr><td class="ps-3"><code>referenceZone</code></td><td><code>object | object[]</code></td><td>&mdash;</td><td class="pe-3">Coloured bands between two values: <code>{ from, to, label, color }</code>. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
+            <tr><td class="ps-3"><code>legend</code></td><td><code>boolean | object</code></td><td><code>false</code></td><td class="pe-3">Names of the series above the chart. <code>{ value: 'last' }</code> or <code>{ value: 'total' }</code> adds a number. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
+            <tr><td class="ps-3"><code>tooltip</code></td><td><code>'one' | 'all'</code></td><td><code>'one'</code></td><td class="pe-3"><code>'all'</code> shows every series of the hovered category, for stacks with total and shares. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
             <tr><td class="ps-3"><code>hover</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Enable hover tooltip + indicator.</td></tr>
             <tr><td class="ps-3"><code>seriesLabels</code></td><td><code>string[]</code></td><td><code>Series N</code></td><td class="pe-3">Series names (tooltip, hidden table).</td></tr>
             <tr><td class="ps-3"><code>formatValue</code></td><td><code>(v) =&gt; string</code></td><td><code>Intl.NumberFormat</code></td><td class="pe-3">Custom number format.</td></tr>
-            <tr><td class="ps-3"><code>formatTooltip</code></td><td><code>(label, value, series) =&gt; string[]</code></td><td>label + value</td><td class="pe-3">Tooltip lines. Return <code>[]</code> for no tooltip.</td></tr>
+            <tr><td class="ps-3"><code>formatTooltip</code></td><td><code>(label, value, series) =&gt; string[]</code></td><td>label + value</td><td class="pe-3">Tooltip lines. Return <code>[]</code> for no tooltip. Not used with <code>tooltip: 'all'</code>.</td></tr>
             <tr><td class="ps-3"><code>locale</code></td><td><code>string</code></td><td>browser</td><td class="pe-3">Locale of the numbers.</td></tr>
             <tr><td class="ps-3"><code>tickCount</code></td><td><code>number</code></td><td><code>5</code></td><td class="pe-3">Approximate number of value ticks.</td></tr>
             <tr><td class="ps-3"><code>labelStep</code></td><td><code>number</code></td><td>auto</td><td class="pe-3">Show every n-th category label.</td></tr>
@@ -762,17 +1143,23 @@ import { NanoLineChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
             <tr><td class="ps-3"><code>colors</code></td><td><code>string[]</code></td><td><code>--chart-1</code>&hellip;<code>8</code></td><td class="pe-3">Color per series.</td></tr>
             <tr><td class="ps-3"><code>width</code></td><td><code>number</code></td><td>container width</td><td class="pe-3">Chart width in px.</td></tr>
             <tr><td class="ps-3"><code>height</code></td><td><code>number</code></td><td><code>350</code></td><td class="pe-3">Chart height in px.</td></tr>
-            <tr><td class="ps-3"><code>stacked</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Stack series instead of grouping.</td></tr>
+            <tr><td class="ps-3"><code>stacked</code></td><td><code>boolean | 'percent'</code></td><td><code>false</code></td><td class="pe-3">Stack series instead of grouping. <code>'percent'</code> makes every bar 100% high (new in 1.2.0).</td></tr>
+            <tr><td class="ps-3"><code>stackGap</code></td><td><code>number</code></td><td><code>0</code></td><td class="pe-3">Gap between the parts of a stack in px. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
+            <tr><td class="ps-3"><code>seriesTypes</code></td><td><code>('bar' | 'line')[]</code></td><td>all <code>'bar'</code></td><td class="pe-3">Draw some series as a line. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
             <tr><td class="ps-3"><code>horizontal</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Horizontal bars (categories on Y).</td></tr>
             <tr><td class="ps-3"><code>barGap</code></td><td><code>number</code></td><td><code>0.2</code></td><td class="pe-3">Gap between groups (0&ndash;1 fraction).</td></tr>
             <tr><td class="ps-3"><code>showTicks</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show tick labels.</td></tr>
             <tr><td class="ps-3"><code>showGrid</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show grid lines.</td></tr>
             <tr><td class="ps-3"><code>gridDashed</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Dashed grid lines.</td></tr>
+            <tr><td class="ps-3"><code>referenceLine</code></td><td><code>object | object[]</code></td><td>&mdash;</td><td class="pe-3">Dashed lines at a number, or at the <code>'average'</code>, <code>'median'</code>, <code>'min'</code> or <code>'max'</code> of the data: <code>{ value, label, series, color }</code>. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
+            <tr><td class="ps-3"><code>referenceZone</code></td><td><code>object | object[]</code></td><td>&mdash;</td><td class="pe-3">Coloured bands between two values: <code>{ from, to, label, color }</code>. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
+            <tr><td class="ps-3"><code>legend</code></td><td><code>boolean | object</code></td><td><code>false</code></td><td class="pe-3">Names of the series above the chart. <code>{ value: 'last' }</code> or <code>{ value: 'total' }</code> adds a number. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
+            <tr><td class="ps-3"><code>tooltip</code></td><td><code>'one' | 'all'</code></td><td><code>'one'</code></td><td class="pe-3"><code>'all'</code> shows every series of the hovered category, for stacks with total and shares. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
             <tr><td class="ps-3"><code>barRadius</code></td><td><code>number</code></td><td><code>0</code></td><td class="pe-3">Rounded outer end of each bar, px.</td></tr>
             <tr><td class="ps-3"><code>hover</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Enable hover tooltip + indicator.</td></tr>
             <tr><td class="ps-3"><code>seriesLabels</code></td><td><code>string[]</code></td><td><code>Series N</code></td><td class="pe-3">Series names (tooltip, hidden table).</td></tr>
             <tr><td class="ps-3"><code>formatValue</code></td><td><code>(v) =&gt; string</code></td><td><code>Intl.NumberFormat</code></td><td class="pe-3">Custom number format.</td></tr>
-            <tr><td class="ps-3"><code>formatTooltip</code></td><td><code>(label, value, series) =&gt; string[]</code></td><td>label + value</td><td class="pe-3">Tooltip lines. Return <code>[]</code> for no tooltip.</td></tr>
+            <tr><td class="ps-3"><code>formatTooltip</code></td><td><code>(label, value, series) =&gt; string[]</code></td><td>label + value</td><td class="pe-3">Tooltip lines. Return <code>[]</code> for no tooltip. Not used with <code>tooltip: 'all'</code>.</td></tr>
             <tr><td class="ps-3"><code>locale</code></td><td><code>string</code></td><td>browser</td><td class="pe-3">Locale of the numbers.</td></tr>
             <tr><td class="ps-3"><code>tickCount</code></td><td><code>number</code></td><td><code>5</code></td><td class="pe-3">Approximate number of value ticks.</td></tr>
             <tr><td class="ps-3"><code>labelStep</code></td><td><code>number</code></td><td>auto</td><td class="pe-3">Show every n-th category label.</td></tr>
@@ -780,6 +1167,23 @@ import { NanoLineChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
             <tr><td class="ps-3"><code>padding</code></td><td><code>Partial&lt;Padding&gt;</code></td><td>auto</td><td class="pe-3">Space around the plot, per side.</td></tr>
             <tr><td class="ps-3"><code>table</code></td><td><code>boolean</code></td><td>up to 50 rows</td><td class="pe-3">Hidden data table for screen readers. Larger charts get a summary.</td></tr>
             <tr><td class="ps-3"><code>ariaLabel</code></td><td><code>string</code></td><td><code>''</code></td><td class="pe-3">Accessible name.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <hr class="my-0">
+
+      <!-- NanoScatterChart -->
+      <h6 class="px-3 pt-3 mb-2"><code>NanoScatterChart(target, config)</code> <span class="badge text-bg-success ms-1">New in 1.2.0</span></h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped mb-0 small">
+          <thead><tr><th class="ps-3">Option</th><th>Type</th><th>Default</th><th class="pe-3">Description</th></tr></thead>
+          <tbody>
+            <tr><td class="ps-3"><code>data</code></td><td><code>(number | null)[][][]</code></td><td>&mdash;</td><td class="pe-3">Array of series, each a list of <code>[x, y]</code> points.</td></tr>
+            <tr><td class="ps-3"><code>pointRadius</code></td><td><code>number</code></td><td><code>4</code></td><td class="pe-3">Size of the points in px.</td></tr>
+            <tr><td class="ps-3"><code>formatX</code></td><td><code>(v) =&gt; string</code></td><td><code>Intl.NumberFormat</code></td><td class="pe-3">Format of the x values, for example to show timestamps as dates.</td></tr>
+            <tr><td class="ps-3"><code>formatTooltip</code></td><td><code>(x, y, series) =&gt; string[]</code></td><td>name, x and y</td><td class="pe-3">Tooltip lines.</td></tr>
+            <tr><td class="ps-3" colspan="4">All other options are the same as for the line chart, but <code>legend</code> is only <code>true</code> or <code>false</code>, and there is no <code>labels</code>, <code>labelStep</code>, <code>tooltip</code>, <code>smooth</code>, <code>strokeWidth</code> or area options.</td></tr>
           </tbody>
         </table>
       </div>
@@ -796,10 +1200,11 @@ import { NanoLineChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
             <tr><td class="ps-3"><code>labels</code></td><td><code>string[]</code></td><td>&mdash;</td><td class="pe-3">Label per slice.</td></tr>
             <tr><td class="ps-3"><code>colors</code></td><td><code>string[]</code></td><td><code>--chart-1</code>&hellip;<code>8</code></td><td class="pe-3">Color per slice.</td></tr>
             <tr><td class="ps-3"><code>width</code></td><td><code>number</code></td><td>container width</td><td class="pe-3">Chart width in px.</td></tr>
-            <tr><td class="ps-3"><code>height</code></td><td><code>number</code></td><td>= width</td><td class="pe-3">Chart height in px (square by default).</td></tr>
+            <tr><td class="ps-3"><code>height</code></td><td><code>number</code></td><td>= width, plus the legend</td><td class="pe-3">Chart height in px (square by default).</td></tr>
             <tr><td class="ps-3"><code>donut</code></td><td><code>boolean</code></td><td><code>false</code></td><td class="pe-3">Donut mode (hollow center).</td></tr>
             <tr><td class="ps-3"><code>donutWidth</code></td><td><code>number</code></td><td><code>60</code></td><td class="pe-3">Donut ring thickness in px.</td></tr>
             <tr><td class="ps-3"><code>showLabels</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Show labels outside slices.</td></tr>
+            <tr><td class="ps-3"><code>legend</code></td><td><code>boolean | object</code></td><td><code>false</code></td><td class="pe-3">Names of the slices above the pie. <code>{ value: 'value' }</code> or <code>{ value: 'percent' }</code> adds a number. <span class="badge text-bg-success ms-1">New in 1.2.0</span></td></tr>
             <tr><td class="ps-3"><code>hover</code></td><td><code>boolean</code></td><td><code>true</code></td><td class="pe-3">Enable hover tooltip.</td></tr>
             <tr><td class="ps-3"><code>formatValue</code></td><td><code>(v) =&gt; string</code></td><td><code>Intl.NumberFormat</code></td><td class="pe-3">Custom number format.</td></tr>
             <tr><td class="ps-3"><code>formatTooltip</code></td><td><code>(label, value, percent) =&gt; string[]</code></td><td>label + value (%)</td><td class="pe-3">Tooltip lines. Return <code>[]</code> for no tooltip.</td></tr>
@@ -839,8 +1244,9 @@ import { NanoLineChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
             <tr><td class="ps-3"><code>--chart-text</code></td><td><code>#666</code></td><td class="pe-3">Tick label color</td></tr>
             <tr><td class="ps-3"><code>--chart-title</code></td><td><code>#333</code></td><td class="pe-3">Axis title color</td></tr>
             <tr><td class="ps-3"><code>--chart-zero-line</code></td><td><code>#999</code></td><td class="pe-3">Zero-axis line color</td></tr>
-            <tr><td class="ps-3"><code>--chart-tooltip-bg</code></td><td><code>rgb(0 0 0 / .85)</code></td><td class="pe-3">Tooltip background</td></tr>
-            <tr><td class="ps-3"><code>--chart-tooltip-color</code></td><td><code>#fff</code></td><td class="pe-3">Tooltip text</td></tr>
+            <tr><td class="ps-3"><code>--chart-tooltip-bg</code></td><td><code>rgb(0 0 0 / .85)</code>; page background with <code>tooltip: 'all'</code></td><td class="pe-3">Tooltip background</td></tr>
+            <tr><td class="ps-3"><code>--chart-reference</code>, <code>--chart-zone</code></td><td>colour of the axis titles</td><td class="pe-3">Average, target and limit lines; coloured zones</td></tr>
+            <tr><td class="ps-3"><code>--chart-tooltip-color</code></td><td><code>#fff</code>; colour of the axis titles with <code>tooltip: 'all'</code></td><td class="pe-3">Tooltip text</td></tr>
             <tr><td class="ps-3"><code>--chart-indicator-stroke</code></td><td><code>#fff</code></td><td class="pe-3">Hover indicator stroke</td></tr>
             <tr><td class="ps-3"><code>--chart-indicator-bar-fill</code></td><td><code>rgb(255 255 255 / .25)</code></td><td class="pe-3">Bar hover fill</td></tr>
           </tbody>
@@ -877,7 +1283,7 @@ import { NanoLineChart } from '@anvme/nanocharts/bootstrap5';</code></pre>
 
 <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.2.0/dist/nanocharts.min.global.js" crossorigin="anonymous"></script>
 <script>
 // ── Chart registry (used for rendering + randomize) ──
 var charts = [
@@ -925,6 +1331,55 @@ var charts = [
     xLabel: 'Day', yLabel: 'Requests',
     smooth: true, colors: ['#ef4444']
   }},
+  { id: 'line-average', type: 'line', config: {
+    data: [[32, 41, 38, 52, 47, 29, 35]],
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    yLabel: 'Orders',
+    referenceLine: { value: 'average' }
+  }},
+  { id: 'line-limits', type: 'line', config: {
+    data: [[180, 210, 195, 260, 240, 225, 205]],
+    labels: ['10:00', '10:05', '10:10', '10:15', '10:20', '10:25', '10:30'],
+    smooth: true,
+    formatValue: v => v + ' ms',
+    referenceLine: [
+      { value: 200, label: 'Target', color: '#00917A' },
+      { value: 300, label: 'Limit', color: '#DE4437' }
+    ]
+  }},
+  { id: 'line-legend', type: 'line', config: {
+    data: [
+      [320, 380, 350, 420, 460, 440, 510],
+      [210, 190, 240, 260, 230, 280, 300],
+      [90, 120, 110, 140, 170, 160, 190]
+    ],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+    yLabel: 'Visits',
+    seriesLabels: ['Search', 'Direct', 'Social'],
+    legend: true
+  }},
+  { id: 'line-zones', type: 'line', config: {
+    data: [[68, 72, 75, 88, 104, 92, 78, 71]],
+    labels: ['6:00', '7:00', '8:00', '9:00', '10:00', '11:00', '12:00', '13:00'],
+    smooth: true,
+    referenceZone: [
+      { from: 60, to: 80, label: 'Normal', color: '#00917A' },
+      { from: 100, label: 'Too high', color: '#DE4437' }
+    ]
+  }},
+  { id: 'line-all', type: 'line', config: {
+    data: [
+      [320, 380, 350, 420, 460, 440, 510],
+      [210, 190, 240, 260, 230, 280, 300],
+      [90, 120, 110, 140, 170, 160, 190]
+    ],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+    yLabel: 'Visits',
+    seriesLabels: ['Search', 'Direct', 'Social'],
+    smooth: true,
+    tooltip: 'all',
+    legend: true
+  }},
   { id: 'bar-basic', type: 'bar', config: {
     data: [[40, 65, 30, 80, 55]],
     labels: ['Chrome', 'Firefox', 'Safari', 'Edge', 'Other'],
@@ -955,6 +1410,96 @@ var charts = [
     labels: ['Web', 'iOS', 'Android', 'Desktop'],
     xLabel: 'Platform', yLabel: 'Sessions (k)', barGap: 0.4, gridDashed: true, colors: ['#8b5cf6', '#f43f5e']
   }},
+  { id: 'bar-average', type: 'bar', config: {
+    data: [
+      [24, 30, 28, 36, 33, 40],
+      [12, 10, 16, 14, 20, 18]
+    ],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+    yLabel: 'Orders',
+    seriesLabels: ['Web', 'Shop'],
+    stacked: true,
+    barRadius: 3,
+    referenceLine: { value: 'average', label: 'Average total' }
+  }},
+  { id: 'bar-goal', type: 'bar', config: {
+    data: [[82, 64, 91, 47, 73]],
+    labels: ['North', 'South', 'East', 'West', 'Online'],
+    horizontal: true,
+    formatValue: v => v + '%',
+    referenceLine: { value: 75, label: 'Goal' }
+  }},
+  { id: 'bar-line', type: 'bar', config: {
+    data: [
+      [24, 30, 28, 36, 33, 40],
+      [22, 25, 29, 32, 35, 38]
+    ],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+    yLabel: 'Sales (k)',
+    seriesLabels: ['Sales', 'Plan'],
+    seriesTypes: ['bar', 'line'],
+    colors: ['var(--chart-1, #3273D6)', '#C26A00'],
+    legend: true
+  }},
+  { id: 'bar-minmax', type: 'bar', config: {
+    data: [[14, 22, 18, 35, 27, 19, 24]],
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    barRadius: 3,
+    referenceLine: [
+      { value: 'min', color: '#00917A' },
+      { value: 'median' },
+      { value: 'max', color: '#DE4437' }
+    ]
+  }},
+  { id: 'bar-all', type: 'bar', config: {
+    data: [
+      [98, 105, 118, 132, 126, 140, 88, 72, 112, 129, 122],
+      [88, 98, 93, 141, 154, 129, 78, 67, 120, 138, 124],
+      [62, 59, 70, 73, 66, 76, 50, 39, 60, 71, 66],
+      [48, 46, 52, 56, 63, 59, 43, 41, 47, 54, 57],
+      [42, 49, 52, 60, 62, 60, 39, 34, 53, 63, 65]
+    ],
+    labels: ['18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec', '23 Dec', '24 Dec', '25 Dec', '26 Dec', '27 Dec', 'Today'],
+    seriesLabels: ['Tokens', 'Trading', 'Tools', 'Accounts', 'Other'],
+    formatValue: v => v + 'K',
+    stacked: true,
+    stackGap: 1,
+    barRadius: 3,
+    tooltip: 'all',
+    legend: { value: 'last' }
+  }},
+  { id: 'bar-percent', type: 'bar', config: {
+    data: [
+      [24, 30, 28, 36, 33, 40],
+      [12, 10, 16, 14, 20, 18],
+      [6, 9, 7, 12, 8, 15]
+    ],
+    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+    seriesLabels: ['Web', 'Shop', 'Phone'],
+    stacked: 'percent',
+    stackGap: 1,
+    tooltip: 'all',
+    legend: { value: 'total' }
+  }},
+  { id: 'scatter-basic', type: 'scatter', config: {
+    data: [
+      [[158, 52], [163, 57], [167, 66], [172, 64], [176, 75], [181, 79], [186, 88]],
+      [[155, 49], [160, 60], [165, 58], [169, 69], [174, 67], [179, 83], [183, 77]]
+    ],
+    xLabel: 'Height (cm)',
+    yLabel: 'Weight (kg)',
+    seriesLabels: ['Team A', 'Team B'],
+    legend: true
+  }},
+  { id: 'scatter-zone', type: 'scatter', config: {
+    data: [[[5, 120], [12, 180], [18, 160], [25, 240], [31, 210], [38, 290], [44, 260], [52, 340]]],
+    xLabel: 'Users online',
+    yLabel: 'Response time',
+    pointRadius: 6,
+    formatValue: v => v + ' ms',
+    referenceLine: { value: 'average' },
+    referenceZone: { from: 300, label: 'Slow', color: '#DE4437' }
+  }},
   { id: 'pie-basic', type: 'pie', config: {
     data: [40, 25, 20, 15],
     labels: ['Desktop', 'Mobile', 'Tablet', 'Other']
@@ -983,10 +1528,18 @@ var charts = [
     data: [70, 30],
     labels: ['Used', 'Free'],
     donut: true, donutWidth: 80, width: 300, height: 300, colors: ['#3b82f6', '#e5e7eb']
+  }},
+  { id: 'pie-legend', type: 'pie', config: {
+    data: [42, 28, 14, 9, 4, 3],
+    labels: ['Search', 'Direct', 'Social', 'Email', 'Ads', 'Partners'],
+    donut: true,
+    donutWidth: 50,
+    showLabels: false,
+    legend: { value: 'percent' }
   }}
 ];
 
-var fns = { line: NanoLineChart, bar: NanoBarChart, pie: NanoPieChart };
+var fns = { line: NanoLineChart, bar: NanoBarChart, scatter: NanoScatterChart, pie: NanoPieChart };
 
 // ── Metric helpers ──
 var hasMemory = !!(performance && performance.memory && performance.memory.usedJSHeapSize);
@@ -1061,8 +1614,8 @@ charts.forEach(function(c) {
 
 // ── Build JS / HTML tabs in each code footer ──
 (function() {
-  var CDN_CSS = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/style.min.css';
-  var CDN_JS  = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1/dist/nanocharts.min.global.js';
+  var CDN_CSS = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.2.0/dist/style.min.css';
+  var CDN_JS  = 'https://cdn.jsdelivr.net/npm/@anvme/nanocharts@1.2.0/dist/nanocharts.min.global.js';
 
   document.querySelectorAll('.card-footer').forEach(function(footer, i) {
     var code = footer.querySelector('code');
@@ -1085,6 +1638,7 @@ charts.forEach(function(c) {
       chartDiv = '  <div id="chart" class="chart-watermark-text"\n       data-watermark="nanocharts" style="max-width: 600px"></div>';
       watermarkStyle =
         '  <style>\n' +
+        '    .chart-watermark-text { position: relative; }\n' +
         '    .chart-watermark-text::after {\n' +
         '      content: attr(data-watermark);\n' +
         '      position: absolute; top: 50%; left: 50%;\n' +
@@ -1101,6 +1655,7 @@ charts.forEach(function(c) {
       chartDiv = '  <div id="chart" class="chart-watermark-img"\n       style="--watermark: url(\'logo.png\'); max-width: 600px"></div>';
       watermarkStyle =
         '  <style>\n' +
+        '    .chart-watermark-img { position: relative; }\n' +
         '    .chart-watermark-img::after {\n' +
         '      content: \'\';\n' +
         '      position: absolute; top: 50%; left: 50%;\n' +
@@ -1172,6 +1727,7 @@ charts.forEach(function(c) {
           ' * The text comes from the data-watermark attribute.\n' +
           ' * Change it to your company name.\n' +
           ' */\n\n' +
+          '.chart-watermark-text { position: relative; }\n' +
           '.chart-watermark-text::after {\n' +
           '  content: attr(data-watermark);\n' +
           '  position: absolute;\n' +
@@ -1196,6 +1752,7 @@ charts.forEach(function(c) {
           ' *\n' +
           ' * Replace logo.png with your logo file or data URI.\n' +
           ' */\n\n' +
+          '.chart-watermark-img { position: relative; }\n' +
           '.chart-watermark-img::after {\n' +
           '  content: \'\';\n' +
           '  position: absolute;\n' +
@@ -1252,7 +1809,12 @@ function randomizeChart(id) {
   var cfg = {};
   for (var k in c.config) cfg[k] = c.config[k];
 
-  if (c.type === 'pie') {
+  if (c.type === 'scatter') {
+    // Keep x, move y by up to 20%
+    cfg.data = c.config.data.map(function(points) {
+      return points.map(function(p) { return [p[0], Math.round(p[1] * (0.8 + Math.random() * 0.4))]; });
+    });
+  } else if (c.type === 'pie') {
     cfg.data = c.config.data.map(function() { return Math.floor(Math.random() * 45) + 5; });
   } else {
     // Find original range per series

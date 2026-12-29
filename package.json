@@ -1,7 +1,7 @@
 {
   "name": "@anvme/nanocharts",
-  "version": "1.1.0",
-  "description": "Lightweight SVG charts (line + bar + pie). Zero dependencies, typed, CSP-safe, Bootstrap-token aware.",
+  "version": "1.2.0",
+  "description": "Lightweight SVG charts (line + bar + scatter + pie). Zero dependencies, typed, CSP-safe, Bootstrap-token aware.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -100,6 +100,7 @@
     "line-chart",
     "bar-chart",
     "pie-chart",
+    "scatter-chart",
     "lightweight",
     "typescript"
   ],
