@@ -115,7 +115,7 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
   var centerY = top + halfHeight;
   var labelGap = 10;
   var outside = showLabels ? Math.min(centerX - maxWidth(labelTexts.filter(function (_, s) { return hasLabel(s); }), measure) - labelGap - 4, halfHeight - fontSize - labelGap - 4) : 0;
-  if (outside < Math.max(20, Math.min(centerX, halfHeight) / 4)) showLabels = false; // too small for labels: a larger pie without them
+  if (outside < 20) showLabels = false; // too small for labels: a larger pie without them
   var outerR = Math.max(showLabels ? outside : Math.min(centerX, halfHeight) - 10, 20);
   var innerR = !isDonut ? 0 : outerR > donutWidth ? outerR - donutWidth : outerR / 3; // small donuts keep their hole
 
