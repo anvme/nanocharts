@@ -2,6 +2,7 @@ import type { ChartHandle, Drawing, HoverHandlers } from './shared';
 import type { XYConfig } from './axes';
 import { esc, labelStep, maxWidth, mount, num, ratio, SVG_NS, svgText, svgTooltip } from './shared';
 import { finish, plotArea, readSeries, tooltipLines, valueAxis } from './axes';
+import { allTooltip } from './tooltip-all';
 
 /** Configuration for a line chart instance. A `null` in the data leaves a gap in the line. */
 export interface LineChartConfig extends XYConfig {
@@ -49,7 +50,7 @@ function densePath(xs: Float64Array, ys: Float64Array, offset: number, from: num
 }
 
 function draw(container: HTMLElement, chartWidth: number, config: LineChartConfig): Drawing | null {
-  var series = readSeries(container, chartWidth, config, config.yLabel);
+  var series = readSeries(container, chartWidth, config, config.yLabel, function () { return 'line'; });
   if (!series) return null;
   var chart = series; // not null, also inside the functions below
   var data = series.data, labels = series.labels, colors = series.colors, measure = series.measure, showTicks = series.showTicks;
@@ -150,12 +151,14 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
   function hover(svg: SVGSVGElement): HoverHandlers {
     var indicator: SVGCircleElement | null = null;
     var tip = svgTooltip(svg, chartWidth, chart.height, chart.fontSize, measure);
+    var all = config.tooltip === 'all' ? allTooltip(svg, chart, axis, plot, false) : null;
     var last = -1; // point shown now: moving within it costs nothing
 
     function hide() {
       last = -1;
       if (indicator) indicator.setAttribute('display', 'none');
       tip.hide();
+      if (all) all.hide();
     }
 
     function move(mouseX: number, mouseY: number) {
@@ -174,23 +177,30 @@ function draw(container: HTMLElement, chartWidth: number, config: LineChartConfi
 
       if (bestSeriesIndex === -1) return hide(); // a gap in every series
       var point = bestSeriesIndex * pointCount + nearestIndex;
-      if (point === last) return;
-      var lines = tooltipLines(chart, config, axis, bestSeriesIndex, nearestIndex);
-      last = point; // after the user's formatter: if it throws, the next move tries again
-
+      if (point === last) { if (all) all.move(mouseX, mouseY); return; }
+      var lines = all ? [] : tooltipLines(chart, config, axis, bestSeriesIndex, nearestIndex);
       var pointX = coordsX[nearestIndex], pointY = coordsY[point];
+      if (all) {
+        var dots: [number, number, string][] = [];
+        for (var s = 0; s < seriesCount; s++) {
+          var y = coordsY[s * pointCount + nearestIndex];
+          if (s !== bestSeriesIndex && !isNaN(y)) dots.push([pointX, y, colors[s % colors.length]]);
+        }
+        all.show(bestSeriesIndex, nearestIndex, { from: pointX, to: pointX, away: 12, dots: dots }, mouseX, mouseY);
+      }
+      last = point; // after the user's formatter: if it throws, the next move tries again
 
       if (!indicator) {
         indicator = document.createElementNS(SVG_NS, 'circle') as SVGCircleElement;
         indicator.setAttribute('r', '5');
         indicator.setAttribute('class', 'chart-indicator');
-        svg.appendChild(indicator);
+        svg.insertBefore(indicator, svg.querySelector('.chart-tooltip'));
       }
       indicator.setAttribute('transform', 'translate(' + pointX + ',' + pointY + ')');
       indicator.setAttribute('fill', colors[bestSeriesIndex % colors.length]);
       indicator.removeAttribute('display');
 
-      tip.show(lines, pointX, pointY - 6, 'above');
+      if (!all) tip.show(lines, pointX, pointY - 6, 'above');
     }
 
     return { move: move, leave: hide };

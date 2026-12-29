@@ -74,21 +74,72 @@ export function valueDigits(step: number): number {
 /**
  * Number formatter for tick labels, tooltip and table (locale-aware, at most `digits` decimals).
  * Values too small for that keep three significant digits, so 0.001 next to 1 doesn't read as 0;
- * extreme values use scientific notation.
+ * extreme values use scientific notation, with more decimals where values `step` apart would look the same.
  */
-export function numberFormatter(locale?: string, custom?: (value: number) => string, digits?: number): (value: number) => string {
+export function numberFormatter(locale?: string, custom?: (value: number) => string, digits?: number, step?: number): (value: number) => string {
   if (custom) return custom;
   var decimals = digits || 2;
   var small = Math.pow(10, 1 - decimals);
   var plain = new Intl.NumberFormat(locale, { maximumFractionDigits: decimals });
+  var others: { [digits: string]: Intl.NumberFormat } = {}; // creating one is slow: only when needed, and once
   return function (value: number) {
     var size = Math.abs(value);
-    if (size && (size < 1e-6 || size >= 1e21))
-      return new Intl.NumberFormat(locale, { notation: 'scientific', maximumFractionDigits: 2 }).format(value);
+    if (size && (size < 1e-6 || size >= 1e21)) {
+      var places = step ? Math.max(2, Math.min(15, Math.ceil(Math.log10(size / step)) + 1 || 2)) : 2;
+      return (others[places] = others[places] || new Intl.NumberFormat(locale, { notation: 'scientific', maximumFractionDigits: places })).format(value);
+    }
     return size && size < small
-      ? new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 }).format(value)
+      ? (others.small = others.small || new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 })).format(value)
       : plain.format(value);
   };
+}
+
+/**
+ * Sum of finite numbers, divided by `parts`. Keeps what plain adding loses to rounding. Infinite only if the
+ * result itself is too large for a number.
+ */
+export function sum(values: number[], parts?: number): number {
+  function add(factor: number): number { // Neumaier
+    var total = 0, lost = 0;
+    for (var i = 0; i < values.length; i++) {
+      var value = values[i] * factor, next = total + value;
+      lost += Math.abs(total) >= Math.abs(value) ? total - next + value : value - next + total;
+      total = next;
+    }
+    return (total + lost) / (parts === undefined ? 1 : parts); // no values and no parts: NaN
+  }
+  var result = add(1), scale = Math.pow(2, 60);
+  return isFinite(result) ? result : add(1 / scale) * scale;
+}
+
+/** The most decimals any of the values has, or -1 if one is written with an exponent. */
+export function decimalsOf(values: number[]): number {
+  var decimals = 0;
+  for (var i = 0; i < values.length; i++) {
+    if (values[i] % 1 === 0) continue;
+    var digits = String(values[i]);
+    if (digits.indexOf('e') >= 0) return -1;
+    decimals = Math.max(decimals, digits.length - digits.indexOf('.') - 1);
+  }
+  return decimals;
+}
+
+/** The sum with no more decimals than the values have: 0.1 + 0.2 is 0.3, and what cancels out is 0. */
+export function exactSum(values: number[]): number {
+  var total = sum(values), decimals = decimalsOf(values);
+  return decimals >= 0 && Math.abs(total) < 1e21 ? +total.toFixed(Math.min(100, decimals)) + 0 : total; // + 0: never -0
+}
+
+/** An option that must be a number (or a number as text): NaN for anything else. */
+export function real(value: unknown): number {
+  var n = typeof value === 'number' || typeof value === 'string' && value.trim() ? Number(value) : NaN;
+  return isFinite(n) ? n : NaN;
+}
+
+/** Formats a share (0–1) as a percentage. */
+export function percentFormatter(locale?: string): (share: number) => string {
+  var format = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+  return function (share) { return format.format(share); };
 }
 
 /** Where `value` lies between `min` and `max` (0–1), also when `max - min` is too large for a number. */
@@ -204,7 +255,7 @@ export function useTable(table: boolean | undefined, rows: number): boolean {
 }
 
 /** Accessible name of a chart without a table: each series with its range and number of values. */
-export function summary(names: string[], data: number[][], format: (value: number) => string): string {
+export function summary(names: string[], data: number[][], format: (value: number, s: number) => string): string {
   var parts: string[] = [];
   for (var s = 0; s < data.length; s++) {
     var lo = Infinity, hi = -Infinity, n = 0;
@@ -215,16 +266,17 @@ export function summary(names: string[], data: number[][], format: (value: numbe
       if (v < lo) lo = v;
       if (v > hi) hi = v;
     }
-    parts.push(names[s] + ': ' + (n ? (lo === hi ? format(lo) : format(lo) + ' – ' + format(hi)) + ' (' + n + ')' : '–'));
+    parts.push(names[s] + ': ' + (n ? (lo === hi ? format(lo, s) : format(lo, s) + ' – ' + format(hi, s)) + ' (' + n + ')' : '–'));
   }
   return parts.join(', ');
 }
 
 /**
  * Visually hidden data table with the chart's numbers (screen readers, copy, no-CSS).
+ * `foot`: rows of a name and one value for the whole chart.
  * The hiding class is on a wrapper: a <table> ignores a 1px width/height and would stretch the page.
  */
-export function dataTable(caption: string, head: string[], rows: string[][]): string {
+export function dataTable(caption: string, head: string[], rows: string[][], foot?: string[][]): string {
   var html = '<div class="chart-sr"><table>' + (caption ? '<caption>' + esc(caption) + '</caption>' : '') + '<thead><tr>';
   for (var h = 0; h < head.length; h++) html += '<th scope="col">' + esc(head[h]) + '</th>';
   html += '</tr></thead><tbody>';
@@ -233,7 +285,30 @@ export function dataTable(caption: string, head: string[], rows: string[][]): st
     for (var c = 1; c < rows[r].length; c++) html += '<td>' + esc(rows[r][c]) + '</td>';
     html += '</tr>';
   }
-  return html + '</tbody></table></div>';
+  html += '</tbody>';
+  if (foot && foot.length) {
+    html += '<tfoot>';
+    for (var f = 0; f < foot.length; f++)
+      html += '<tr><th scope="row">' + esc(foot[f][0]) + '</th><td colspan="' + (head.length - 1) + '">' + esc(foot[f][1]) + '</td></tr>';
+    html += '</tfoot>';
+  }
+  return html + '</table></div>';
+}
+
+/** The text, shortened to fit into `room`. In "name: value" the name is shortened, not the value. */
+export function fit(line: string, room: number, measure: (text: string, bold?: boolean) => number, bold?: boolean): string {
+  line = String(line);
+  if (measure(line, bold) <= room) return line;
+  var colon = line.lastIndexOf(': ');
+  var tail = colon > 0 ? line.slice(colon) : '';
+  if (tail && measure('…' + tail, bold) > room) {
+    if (measure(tail.slice(2), bold) <= room) return tail.slice(2); // the value alone
+    tail = '';
+  }
+  var end = 0; // the longest beginning that fits
+  for (var step = line.length - tail.length; step >= 1; step = step >> 1)
+    while (end + step <= line.length - tail.length && measure(line.slice(0, end + step) + '…' + tail, bold) <= room) end += step;
+  return end || measure('…' + tail, bold) <= room ? line.slice(0, end) + '…' + tail : '';
 }
 
 export interface Tooltip {
@@ -253,21 +328,6 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
   var text: SVGTextElement | null = null;
   var padX = 8, padY = 6, lineH = Math.round(fontSize * 1.4);
   var shown = '', w = 0, h = 0; // `shown`: the lines drawn now
-
-  /** The text, shortened to fit into the chart. In "name: value" the name is shortened, not the value. */
-  function fit(line: string, bold: boolean): string {
-    var room = width - 2 * padX - 4;
-    if (measure(line, bold) <= room) return line;
-    var colon = line.lastIndexOf(': ');
-    var tail = colon > 0 ? line.slice(colon) : '';
-    if (tail && measure('…' + tail, bold) > room) {
-      if (measure(tail.slice(2), bold) <= room) return tail.slice(2); // the value alone
-      tail = '';
-    }
-    var end = line.length - tail.length;
-    while (end > 0 && measure(line.slice(0, end) + '…' + tail, bold) > room) end--;
-    return line.slice(0, end) + '…' + tail;
-  }
 
   function ensure() {
     if (group) return;
@@ -301,7 +361,7 @@ export function svgTooltip(svgEl: SVGSVGElement, width: number, height: number, 
           span.setAttribute('x', '' + padX);
           span.setAttribute('y', '' + Math.round(padY + i * lineH + fontSize * 0.9));
           if (i === 0 && bold) span.setAttribute('font-weight', '600');
-          var line = fit(String(lines[i]), i === 0 && bold);
+          var line = fit(String(lines[i]), width - 2 * padX - 4, measure, i === 0 && bold);
           span.textContent = line;
           text!.appendChild(span);
           var lw = measure(line, i === 0 && bold);
@@ -441,6 +501,7 @@ export function mount(target: string | HTMLElement, configWidth: unknown, fallba
   var fixed = num(configWidth, 0, 1);
   var width = fixed || contentWidth(el);
   var svg: Element | null = null, table = '';
+  var drawn = width, failed = 0; // widths of the chart on the page, and of the last one that could not be drawn
   var stopped = false, visible = true, dirty = false;
   var stopHover: (() => void) | undefined;
   var ro: ResizeObserver | undefined, io: IntersectionObserver | undefined;
@@ -486,7 +547,14 @@ export function mount(target: string | HTMLElement, configWidth: unknown, fallba
     // or the browser reports "ResizeObserver loop completed with undelivered notifications".
     ro!.unobserve(el);
     requestAnimationFrame(function () { if (!stopped) ro!.observe(el); });
-    render();
+    try {
+      render();
+      drawn = width;
+    } catch (error) {
+      // Observing starts again with a notification: try this width once more, then wait for another one
+      if (failed !== width) { failed = width; width = drawn; }
+      throw error;
+    }
   }
 
   link.run = function () {
@@ -540,7 +608,12 @@ function attachHover(container: HTMLElement, svgEl: SVGSVGElement, handlers: Hov
       var det = m ? m.a * m.d - m.b * m.c : 0;
       if (!m || !det) return; // not rendered
       var x = lastCX - m.e, y = lastCY - m.f;
-      handlers.move((m.d * x - m.c * y) / det, (m.a * y - m.b * x) / det);
+      try {
+        handlers.move((m.d * x - m.c * y) / det, (m.a * y - m.b * x) / det);
+      } catch (error) { // from the user's formatter: don't leave the previous values on the page
+        handlers.leave();
+        throw error;
+      }
     });
   }
 

@@ -15,7 +15,7 @@ execFileSync('npm', ['install', '--no-audit', '--no-fund', resolve(tarball)], { 
 
 const root = join(dir, 'node_modules/@anvme/nanocharts');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const charts = ['NanoBarChart', 'NanoLineChart', 'NanoPieChart'];
+const charts = ['NanoBarChart', 'NanoLineChart', 'NanoPieChart', 'NanoScatterChart'];
 
 // Every path the package promises exists
 const paths = value => (typeof value === 'string' ? [value] : Object.values(value).flatMap(paths));
@@ -56,7 +56,9 @@ import * as min from '@anvme/nanocharts/min';
 import '@anvme/nanocharts/iife';
 import '@anvme/nanocharts/style.css';
 import '@anvme/nanocharts/style.min.css';
-import { NanoBarChart } from '@anvme/nanocharts/bootstrap5';
+import { NanoBarChart, NanoScatterChart } from '@anvme/nanocharts/bootstrap5';
+NanoScatterChart('c', { data: [[[1, 2], [3, null]]], referenceLine: { value: 'median' }, referenceZone: [{ from: 1 }] }).destroy();
+NanoBarChart('c', { data: [[1], [2]], labels: ['a'], seriesTypes: ['bar', 'line'], legend: { value: 'last' }, tooltip: 'all', stacked: 'percent', stackGap: 1 }).destroy();
 NanoBarChart('c', { data: [[1]], labels: ['a'] }).destroy();
 const config: LineChartConfig = { data: [[1, null, undefined, 3]], labels: ['a', 'b', 'c', 'd'], formatTooltip: (l, v) => [l, v.toFixed(1)] };
 const chart: ChartHandle = NanoLineChart('c', config);

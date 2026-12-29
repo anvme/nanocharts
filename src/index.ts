@@ -4,4 +4,7 @@ export { NanoBarChart } from './bar-chart';
 export type { BarChartConfig } from './bar-chart';
 export { NanoPieChart } from './pie-chart';
 export type { PieChartConfig } from './pie-chart';
-export type { ChartHandle } from './shared';
+export { NanoScatterChart } from './scatter-chart';
+export type { ScatterChartConfig } from './scatter-chart';
+export type { ReferenceLine, ReferenceZone } from './axes';
+export type { ChartHandle, Padding } from './shared';

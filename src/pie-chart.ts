@@ -3,6 +3,9 @@ import {
   dataTable, esc, maxWidth, mount, num, numberFormatter, palette, readLabels, SVG_NS, svgOpen, svgTooltip, textMeasurer,
   toNumbers, useTable
 } from './shared';
+import { drawKeys, placeKeys } from './key';
+import type { Key } from './key';
+import { legendOf } from './axes';
 
 /**
  * Configuration for a pie chart instance.
@@ -16,7 +19,7 @@ export interface PieChartConfig {
   colors?: string[];
   /** Chart width in pixels. Defaults to container's clientWidth or 350. */
   width?: number;
-  /** Chart height in pixels. Defaults to width (square). */
+  /** Chart height in pixels. Defaults to the width (square), plus the legend. */
   height?: number;
   /** Donut mode (hollow center). Default false. */
   donut?: boolean;
@@ -24,6 +27,8 @@ export interface PieChartConfig {
   donutWidth?: number;
   /** Show labels outside slices. Default true. */
   showLabels?: boolean;
+  /** Show the names of the slices above the pie; with `value`, also their number or percentage. Default false. */
+  legend?: boolean | { value?: 'value' | 'percent' };
   /** Enable hover tooltip. Default true. */
   hover?: boolean;
   /** BCP 47 locale for numbers and percentages. Defaults to the browser's. */
@@ -60,7 +65,6 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
   var pct1 = new Intl.NumberFormat(config.locale, { style: 'percent', maximumFractionDigits: 1 });
 
   var measure = textMeasurer(container, fontSize);
-  var chartHeight = num(config.height, chartWidth, 1);
   var sliceCount = Math.min(config.data.length, config.labels.length);
   if (!sliceCount) return null;
   var labels = readLabels(config.labels, sliceCount);
@@ -94,16 +98,26 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
     labelTexts.push(labels[i] + ' ' + pct.format(shares[i]));
   }
 
+  var keys: Key[] = [];
+  var legend = legendOf(config.legend), numbers = legend && legend.value;
+  if (legend)
+    for (i = 0; i < sliceCount; i++) if (amount(i)) keys.push({
+      mark: 'square', text: labels[i], color: colors[i % colors.length],
+      value: numbers === 'value' ? fmt(data[i]) : numbers === 'percent' ? pct1.format(shares[i]) : undefined
+    });
+  var top = placeKeys(keys, chartWidth, 0, 0.5, Math.floor(num(config.height, chartWidth, 1) / 2 / (fontSize + 8)), measure) * (fontSize + 8); // the pie is below the legend
+  var chartHeight = num(config.height, chartWidth + top, 1);
+
   // Radius leaves room for the outside labels that are drawn (measured, not guessed)
   function hasLabel(s: number): boolean { return shares[s] > 0.0499999; } // no labels for tiny slices
   var centerX = chartWidth / 2;
-  var centerY = chartHeight / 2;
+  var halfHeight = Math.max(0, chartHeight - top) / 2;
+  var centerY = top + halfHeight;
   var labelGap = 10;
-  var outerR = showLabels
-    ? Math.min(centerX - maxWidth(labelTexts.filter(function (_, s) { return hasLabel(s); }), measure) - labelGap - 4, centerY - fontSize - labelGap - 4)
-    : Math.min(centerX, centerY) - 10;
-  outerR = Math.max(outerR, 20);
-  var innerR = isDonut ? Math.max(outerR - donutWidth, 0) : 0;
+  var outside = showLabels ? Math.min(centerX - maxWidth(labelTexts.filter(function (_, s) { return hasLabel(s); }), measure) - labelGap - 4, halfHeight - fontSize - labelGap - 4) : 0;
+  if (outside < 20) showLabels = false; // too small for labels: a larger pie without them
+  var outerR = Math.max(showLabels ? outside : Math.min(centerX, halfHeight) - 10, 20);
+  var innerR = !isDonut ? 0 : outerR > donutWidth ? outerR - donutWidth : outerR / 3; // small donuts keep their hole
 
   function point(r: number, a: number): string {
     return (centerX + r * Math.cos(a)).toFixed(2) + ',' + (centerY + r * Math.sin(a)).toFixed(2);
@@ -158,7 +172,7 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
       // Two small slices next to each other: move the second label away from the pie, or leave it out
       if (placed.some(collides)) {
         ly += sin < 0 ? -lineHeight : lineHeight;
-        if (placed.some(collides) || ly < fontSize / 2 || ly > chartHeight - fontSize / 2) continue;
+        if (placed.some(collides) || ly < top + fontSize / 2 || ly > chartHeight - fontSize / 2) continue;
       }
       placed.push([left, left + size, ly]);
       svgMarkup += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" dy="0.32em" class="chart-tick"' +
@@ -166,7 +180,7 @@ function draw(container: HTMLElement, chartWidth: number, config: PieChartConfig
     }
   }
 
-  svgMarkup += '</svg>';
+  svgMarkup += drawKeys(keys, fontSize) + '</svg>';
 
   // ── Phase 4: Hidden data table ──
   var table = '';
